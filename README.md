@@ -165,7 +165,7 @@ Everything is editable in the app and saved to `config.json` next to the executa
 ## Credits
 
 - [DS5Dongle](https://github.com/awalol/DS5Dongle) by awalol for the Bluetooth and USB protocol details
-- [GP2040-CE](https://github.com/OpenStickCommunity/GP2040-CE) for the Xbox 360 USB descriptors
+- [GP2040-CE](https://github.com/OpenStickCommunity/GP2040-CE) for the Xbox 360 and DualShock 4 USB descriptors
 - [Concentus](https://github.com/lostromb/concentus) for Opus encoding and decoding
 - [dualsense-tester](https://github.com/daidr/dualsense-tester) by daidr for the controller artwork
 - [PCGamingWiki](https://www.pcgamingwiki.com) for game controller data

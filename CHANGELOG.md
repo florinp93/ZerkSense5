@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.0-alpha.1] - 2026-11-29
 
 ### Added
 - DualShock 4 mode: games see a DualShock 4, so games that support PlayStation 4 controllers but not the DualSense show PlayStation button prompts without a mod. The game's rumble plays on the DualSense as HD haptics or classic rumble, the light bar colour it sets shows on the lightbar, and its gyro and touchpad work. Auto picks it for games PCGamingWiki lists with PlayStation but not DualSense support, which used Xbox 360 mode before.
@@ -95,6 +95,7 @@ First public pre-release.
 - A DualSense Edge is presented as a regular DualSense.
 - Covers are shown for Steam games only.
 
+[0.9.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.9.0-alpha.1
 [0.8.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.8.0-alpha.1
 [0.7.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.7.0-alpha.1
 [0.6.0-alpha.3]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.6.0-alpha.3

@@ -34,7 +34,7 @@ SOFTWARE.
 
 ## GP2040-CE
 
-The Xbox 360 controller USB descriptors are based on GP2040-CE.
+The Xbox 360 and DualShock 4 controller USB descriptors are based on GP2040-CE.
 
 https://github.com/OpenStickCommunity/GP2040-CE
 
