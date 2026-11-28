@@ -28,7 +28,7 @@ The idea comes from [DS5Dongle](https://github.com/awalol/DS5Dongle), which does
 
 The controller connects to Windows over Bluetooth as usual. Zerk Sense 5 reads it and plugs a virtual **wired** DualSense into Windows through a local USB/IP connection; [usbip-win2](https://github.com/vadimgrn/usbip-win2) provides the virtual USB port. Windows loads its normal drivers, so games see a USB DualSense with its 4-channel audio device. The app translates everything in both directions: input, output reports, the haptics audio stream, speaker audio (Opus) and the microphone.
 
-For games without DualSense support it can plug in a virtual **Xbox 360 controller** instead, using Windows' built-in driver, and keep adding DualSense features on top of it.
+For games that support the PlayStation 4 controller but not the DualSense, it can plug in a virtual **DualShock 4**, so they show PlayStation button prompts without a mod. For games without PlayStation support it can plug in a virtual **Xbox 360 controller** instead, using Windows' built-in driver. Either way it keeps adding DualSense features on top.
 
 ## Features
 

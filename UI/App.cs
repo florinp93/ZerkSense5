@@ -105,10 +105,10 @@ sealed class App : Application
         Directory.CreateDirectory(dir);
         await Task.Delay(3000);
 
-        async Task Shot(string name, Action set, Func<FrameworkElement?>? target = null)
+        async Task Shot(string name, Action set, Func<FrameworkElement?>? target = null, int settleMs = 900)
         {
             set();
-            await Task.Delay(900);
+            await Task.Delay(settleMs);
             if ((target != null ? target() : _window?.Content as FrameworkElement) is not FrameworkElement root) return;
             int w = (int)Math.Ceiling(root.ActualWidth + root.Margin.Left + root.Margin.Right);
             int h = (int)Math.Ceiling(root.ActualHeight + root.Margin.Top + root.Margin.Bottom);
@@ -131,6 +131,11 @@ sealed class App : Application
         await Shot("games-grid", () => { vm.PageIndex = 1; vm.GamesView = 0; });
         await Shot("games-list", () => vm.GamesView = 1);
         await Shot("game-page", () => { vm.GamesView = 0; vm.OpenGame.Execute(vm.GameList.Skip(1).FirstOrDefault()); });
+        await Shot("game-prompt-mod", () =>
+        {
+            vm.CloseGame.Execute(null);
+            vm.OpenGame.Execute(vm.GameList.FirstOrDefault(g => g.Name.StartsWith("Sekiro")));
+        }, settleMs: 5000);
         for (int i = 0; i < 7; i++)
         {
             int section = i;
