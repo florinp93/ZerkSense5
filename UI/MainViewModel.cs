@@ -73,11 +73,11 @@ sealed partial class MainViewModel : INotifyPropertyChanged
                  {
                      nameof(IsConnected), nameof(ControllerName), nameof(StatusTitle), nameof(StatusDetail),
                      nameof(StatusBrush), nameof(BatteryPercent), nameof(BatteryText), nameof(PowerText),
-                     nameof(IsCharging), nameof(VirtualText), nameof(VirtualBrush), nameof(HidHideText),
-                     nameof(HidHideBrush), nameof(HeadsetText), nameof(RateText), nameof(StreamsText),
-                     nameof(ShowUsbipMissing), nameof(ShowHidHideMissing), nameof(MicMutedText), nameof(DriversText), nameof(DsxText), nameof(DsxState),
-                     nameof(MicMuted), nameof(ModeText), nameof(TriggerLText), nameof(TriggerRText),
-                     nameof(GameInControl), nameof(GameControlText), nameof(TouchpadMouseState), nameof(TouchpadMouseActive),
+                     nameof(IsCharging), nameof(VirtualText), nameof(HidHideText),
+                     nameof(HeadsetText), nameof(RateText), nameof(StreamsText),
+                     nameof(ShowUsbipMissing), nameof(ShowHidHideMissing), nameof(MicMutedText), nameof(DriversText), nameof(DsxText),
+                     nameof(MicMuted), nameof(ModeText),
+                     nameof(TouchpadMouseState),
                      nameof(LightingGameNote), nameof(HasLightingGameNote), nameof(GyroEngaged), nameof(GyroState),
                  })
             Notify(p);
@@ -93,7 +93,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         BridgeState.PortInUse => "USB/IP port in use",
         BridgeState.WaitingForController => "Waiting for controller",
         BridgeState.Connected => _service.UsbipInstalled ? "Connected · plugging in…" : "Connected over Bluetooth",
-        BridgeState.Attached => _service.ActiveMode == Games.ControllerMode.Xbox360 ? "Connected · Xbox 360 mode" : "Connected · wired mode active",
+        BridgeState.Attached => _service.ActiveMode == Games.ControllerMode.DualSense ? "Connected · wired mode active" : $"Connected · {Games.ControllerModes.Name(_service.ActiveMode)} mode",
         _ => "",
     };
 
@@ -103,7 +103,9 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         BridgeState.WaitingForController => "Turn on your DualSense (press PS). Pair it in Windows Bluetooth settings first if you haven't.",
         BridgeState.Connected when !_service.UsbipInstalled => "Install usbip-win2 so games see a wired DualSense with haptics and audio.",
         BridgeState.Connected => "Waiting for Windows to attach the virtual controller.",
-        BridgeState.Attached => _service.ActiveMode == Games.ControllerMode.Xbox360
+        BridgeState.Attached => _service.ActiveMode == Games.ControllerMode.DualShock4
+            ? "Games see a DualShock 4. Rumble and the light bar are passed to your DualSense."
+            : _service.ActiveMode == Games.ControllerMode.Xbox360
             ? "Games see an Xbox 360 controller. Rumble is turned into DualSense feedback."
             : "Games see a wired DualSense: HD haptics, speaker, mic and adaptive triggers work.",
         _ => "",
@@ -131,13 +133,11 @@ sealed partial class MainViewModel : INotifyPropertyChanged
     };
 
     public string VirtualText => _service.State == BridgeState.Attached
-        ? (_service.ActiveMode == Games.ControllerMode.Xbox360 ? "Xbox 360 controller: plugged in" : "Wired DualSense: plugged in")
+        ? $"{(_service.ActiveMode == Games.ControllerMode.DualSense ? "Wired DualSense" : Games.ControllerModes.Name(_service.ActiveMode))}: plugged in"
         : _service.UsbipInstalled ? "Wired DualSense: not attached" : "Wired DualSense: usbip-win2 missing";
-    public Brush VirtualBrush => Res(_service.State == BridgeState.Attached ? "Success" : "Warning");
 
     public string HidHideText => !_service.HidHideInstalled ? "HidHide: not installed"
         : _service.ControllerHidden ? "HidHide: Bluetooth pad hidden" : "HidHide: off";
-    public Brush HidHideBrush => Res(_service.ControllerHidden ? "Success" : "Subtext");
 
     public string HeadsetText => C == null ? "Headset: —" : C.Headphones ? (C.HeadsetMic ? "Headset with mic" : "Headphones plugged") : "No headset";
     public string MicMutedText => C?.MicMuted == true ? "Mic muted" : "Mic live";
@@ -246,20 +246,13 @@ sealed partial class MainViewModel : INotifyPropertyChanged
     public Func<byte[]?> LiveInput => () => _service.LastInput;
     public bool MicMuted => _service.Controller?.MicMuted ?? false;
     public string ModeText => _service.State != BridgeState.Attached ? "Not plugged in"
-        : _service.ActiveMode == Games.ControllerMode.Xbox360 ? "Xbox 360" : "Wired DualSense";
-    public string TriggerLText => TriggerText(0);
-    public string TriggerRText => TriggerText(1);
-    string TriggerText(int side) => _service.Triggers.Effective(side)?.Summary is { Length: > 0 } t
-        ? (_service.Triggers.ModActive ? "DSX mod · " : "") + t
-        : "Game controlled";
+        : _service.ActiveMode == Games.ControllerMode.DualSense ? "Wired DualSense" : Games.ControllerModes.Name(_service.ActiveMode);
 
     public bool DsxMods
     {
         get => _cfg.DsxMods;
-        set { _cfg.DsxMods = value; Saved(); _service.Dsx.Apply(); Notify(nameof(DsxText)); Notify(nameof(DsxState)); }
+        set { _cfg.DsxMods = value; Saved(); _service.Dsx.Apply(); Notify(nameof(DsxText)); }
     }
-
-    public string DsxState => !_cfg.DsxMods ? "Off" : _service.Dsx.PortBusy ? "Port busy" : _service.Dsx.ModActive ? "Active" : "Listening";
 
     public string DsxText => !_cfg.DsxMods ? "Off"
         : _service.Dsx.PortBusy ? $"Port {_cfg.DsxPort} is in use. Close DSX and toggle this again."
@@ -343,6 +336,14 @@ sealed class OptionConverter : IValueConverter
 
     public object ConvertBack(object value, Type t, object parameter, CultureInfo c) =>
         value is true ? int.Parse((string)parameter, CultureInfo.InvariantCulture) : Binding.DoNothing;
+}
+
+sealed class OptionVisibility : IValueConverter
+{
+    public object Convert(object value, Type t, object parameter, CultureInfo c) =>
+        value?.ToString() == parameter?.ToString() ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object value, Type t, object parameter, CultureInfo c) => throw new NotSupportedException();
 }
 
 sealed class BoolToVisibility : IValueConverter

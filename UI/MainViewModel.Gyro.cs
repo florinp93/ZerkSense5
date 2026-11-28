@@ -43,6 +43,7 @@ partial class MainViewModel
     }
 
     public bool GyroOn => _cfg.GyroMode != GyroMode.Off;
+    public bool ShowGyroState => !EditingDefault || _cfg.GyroMode != GyroMode.Off;
     public bool GyroNeedsButton => _cfg.GyroActivation != GyroActivation.Always;
     public bool GyroEngaged => _service.Input.GyroEngaged;
 
@@ -78,7 +79,7 @@ partial class MainViewModel
         foreach (var p in new[]
                  {
                      nameof(GyroModeIndex), nameof(GyroActivationIndex), nameof(GyroButtonIndex), nameof(GyroOn),
-                     nameof(GyroNeedsButton), nameof(GyroState), nameof(GyroSensitivityHint), nameof(GyroEngaged),
+                     nameof(GyroNeedsButton), nameof(GyroState), nameof(ShowGyroState), nameof(GyroSensitivityHint), nameof(GyroEngaged),
                  })
             Notify(p);
     }

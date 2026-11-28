@@ -1,0 +1,18 @@
+<Window x:Class="ZerkSense5.UI.ToastWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Zerk Sense 5 notice" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight" FontFamily="{StaticResource UiFont}" Foreground="{StaticResource Text}"
+        UseLayoutRounding="True" Opacity="0">
+    <Border x:Name="Pill" Margin="20" CornerRadius="20" BorderThickness="1" BorderBrush="#2E2F35" Background="#F2141518" Padding="12,9,16,9">
+        <Border.RenderTransform><TranslateTransform x:Name="Slide" /></Border.RenderTransform>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.4" />
+        </Border.Effect>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="Glyph" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <TextBlock x:Name="Message" FontSize="13" VerticalAlignment="Center" />
+        </StackPanel>
+    </Border>
+</Window>

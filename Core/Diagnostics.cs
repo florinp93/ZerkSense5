@@ -399,6 +399,52 @@ static class Diagnostics
         server.Device = null;
         xbox.Release();
 
+        var ds4 = new VirtualDualShock4(mock);
+        (byte heavy, byte light)? ds4Rumble = null;
+        (byte r, byte g, byte b)? ds4Light = null;
+        ds4.Rumble += (h, l) => ds4Rumble = (h, l);
+        ds4.Lightbar += (r, g, b) => ds4Light = (r, g, b);
+        server.Device = ds4;
+        using (var x = new TestClient(port))
+        {
+            Check(x.Vid == 0x054C && x.Pid == 0x09CC, "DualShock 4: OP_REQ_IMPORT 054C:09CC");
+            var (d1, dev) = x.ControlIn(0x80, 6, 0x0100, 0, 18);
+            Check(d1 == 0 && dev.Length == 18 && dev[8] == 0x4C && dev[10] == 0xCC && dev[11] == 0x09, "DualShock 4: device descriptor");
+            var (d2, conf) = x.ControlIn(0x80, 6, 0x0200, 0, 255);
+            Check(d2 == 0 && conf.Length == 41 && conf[14] == 0x03, "DualShock 4: configuration descriptor (one HID interface)");
+            var (d3, rd) = x.ControlIn(0x81, 6, 0x2200, 0, 1024);
+            Check(d3 == 0 && rd.Length == 481 && rd[^1] == 0xC0, $"DualShock 4: HID report descriptor ({rd.Length} bytes)");
+
+            var rep = x.Wait(x.Submit(VirtualDualShock4.EpIn, 1, new byte[8], [], 64)).data;
+            Check(rep.Length == 64 && rep[0] == 0x01 && rep[3] == 0xFF && (rep[5] & 0x0F) == 8 && (rep[5] & 0x20) != 0,
+                $"DualShock 4: input maps sticks, hat and Cross (rx={(rep.Length > 3 ? rep[3] : 0)}, b5={(rep.Length > 5 ? rep[5] : 0):X2})");
+
+            var (f1, pair) = x.ControlIn(0xA1, 0x01, 0x0312, 0, 64);
+            Check(f1 == 0 && pair.Length == 16 && pair[0] == 0x12 && pair[7] == 0x08 && pair[8] == 0x25, "DualShock 4: pairing feature report 0x12");
+            var (f2, cal) = x.ControlIn(0xA1, 0x01, 0x0302, 0, 64);
+            Check(f2 == 0 && cal.Length == 37 && cal[0] == 0x02 && cal[7] == 0xAB, "DualShock 4: calibration 0x02 built from the DualSense's");
+            var (f3, fw) = x.ControlIn(0xA1, 0x01, 0x03A3, 0, 64);
+            Check(f3 == 0 && fw.Length == 49 && fw[0] == 0xA3, "DualShock 4: firmware feature report 0xA3");
+
+            var output = new byte[32];
+            output[0] = 0x05; output[1] = 0x03; output[4] = 40; output[5] = 200; output[6] = 10; output[7] = 20; output[8] = 30;
+            x.Wait(x.Submit(VirtualDualShock4.EpOut, 0, new byte[8], output, 32));
+            Thread.Sleep(20);
+            Check(ds4Rumble == (200, 40), $"DualShock 4: rumble reaches the bridge ({ds4Rumble})");
+            Check(ds4Light == (10, 20, 30), $"DualShock 4: light bar colour reaches the bridge ({ds4Light})");
+        }
+        server.Device = null;
+        ds4.Release();
+
+        var touch = new byte[63];
+        touch[32] = 0x01;
+        touch[33] = 0x80; touch[34] = 0x07 | 0x70; touch[35] = 0x43;
+        var mapped = VirtualDualShock4.Report(touch, 0, 0);
+        int tx = mapped[36] | (mapped[37] & 0x0F) << 8, ty = mapped[37] >> 4 | mapped[38] << 4;
+        Check(tx == 0x780 && ty == 942, $"DualShock 4: touchpad keeps X and scales Y to the DS4 pad ({tx}, {ty})");
+        var verdict4 = Verdict.For(new PcgwInfo { Fields = { ["playstation controllers"] = "true", ["playstation controller models"] = "DS4" } });
+        Check(verdict4.Recommended == ControllerMode.DualShock4, $"Games with DualShock 4 but no DualSense support get DualShock 4 mode ({verdict4.Summary})");
+
         cfg.DsxPort = 6971;
         var dsxTriggers = new TriggerManager(cfg, () => mock);
         using (var dsx = new DsxServer(cfg, dsxTriggers, () => mock, () => new ControllerStatus(false, 75, PowerState.Discharging, false, false, false, 0), () => { }, writePortFile: false))

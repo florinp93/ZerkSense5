@@ -33,19 +33,21 @@ For games without DualSense support it can plug in a virtual **Xbox 360 controll
 ## Features
 
 - **Wired features over Bluetooth:** HD haptics, speaker, headset jack, microphone, adaptive triggers and lightbar.
-- **Live controller view:** the Home page draws the DualSense and lights up buttons, sticks, triggers, touchpad and lightbar as you use it, next to the trigger effects in use.
+- **Live controller view:** the Controller page draws the DualSense and lights up buttons, sticks, triggers, touchpad and lightbar as you use it, next to the profile in use.
+- **Controller navigation:** use the app with the DualSense while its window is focused.
 - **DSX mods:** game mods made for DSX drive the adaptive triggers and lights without DSX installed. See [DSX mods](#dsx-mods).
-- **Battery:** level and charging state in the app and in the tray icon, plus a low battery alert.
+- **Battery:** level and charging state in the app and in the tray icon, a notice when the cable goes in, and a low battery alert.
 - **Game library:** installed games from Steam, Epic, GOG, Ubisoft Connect, Xbox, EA and Battle.net, plus every game inside your game folders (any `Games` folder on a drive is picked up automatically). Each game gets its own icon, and Steam games their cover art.
 - **Game detection:** the running game is found by its install folder, Steam's running-game status, or as a fullscreen 3D app. Helpers like crash reporters and anti-cheat launchers are ignored.
 - **PCGamingWiki matching:** each game's DualSense support is looked up on [PCGamingWiki](https://www.pcgamingwiki.com). Games outside a launcher are matched using their installer entry, Steam or GOG files, folder name and window title, with release-style names cleaned up first. A wrong or missing match can be fixed by searching PCGamingWiki from the game's page.
-- **Overlay:** shows what the current game supports when it starts. Press Ctrl+Alt+Z to show it again.
+- **Overlay:** shows what the controller is doing in the current game when it starts: triggers, haptics, gyro, lightbar and mic, live. Press Ctrl+Alt+Z to show it again.
 - **PlayStation button prompt mods:** when PCGamingWiki lists a mod that adds PlayStation prompts, the game's page shows the steps and links, and the overlay mentions it.
 - **Per-game profiles:** controller mode, haptics and trigger strength, lightbar colour, audio haptics, trigger effects, touchpad mouse, gyro aiming and bindings.
 - **Touchpad as mouse:** one finger moves the pointer, two fingers scroll, and clicking or tapping the touchpad clicks.
 - **Gyro aiming:** turn and tilt the controller to aim, as mouse movement or on the right stick, always on or only while a button is held.
 - **Button bindings:** map buttons or button combos to keys, mouse buttons or actions, like PS for push-to-talk or a combo that turns the controller off.
 - **Games stay in charge:** when a game drives the triggers, lightbar or haptics itself, Zerk Sense 5 steps aside until it closes.
+- **DualShock 4 mode:** for games that support PlayStation 4 controllers but not the DualSense. Games show PlayStation button prompts without a mod, and their rumble, light bar colour and gyro reach the DualSense.
 - **Xbox 360 mode:** for games without DualSense support. Rumble plays as HD haptics or classic rumble, and the player number shows on the touchpad LEDs.
 - **Haptics from game audio:** the game's bass drives the grips in games without their own haptics. Only the game's audio is captured, not music or voice chat.
 - **Trigger Lab:** build trigger effects, record the effects a game sends and replay them in other games.
@@ -67,7 +69,7 @@ For games without DualSense support it can plug in a virtual **Xbox 360 controll
 |---|---|
 | ![Audio haptics](docs/images/audio-haptics.png) | ![Lighting](docs/images/lighting.png) |
 
-The screenshots use the built-in showcase mode (`ZerkSense5.exe --demo`) with sample games.
+The screenshots use the built-in showcase mode (`ZerkSense5.exe --demo`) with sample games. `--demo --snapshots <folder>` saves every page, feature screen, the overlay and a notice as PNG files.
 
 ## Requirements
 

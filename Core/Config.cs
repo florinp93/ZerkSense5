@@ -68,6 +68,7 @@ sealed class Config
     public HashSet<string> IgnoredGames { get; set; } = new();
     public List<string> GameFolders { get; set; } = new();
     public bool ShowInstalledGames { get; set; } = true;
+    public int GamesView { get; set; }
 
     public bool StartMinimized { get; set; }
     public bool SkipSetupPrompt { get; set; }
@@ -151,5 +152,6 @@ sealed class Config
         CustomGames ??= new();
         IgnoredGames ??= new();
         GameFolders ??= new();
+        if (GamesView is < 0 or > 1) GamesView = 0;
     }
 }

@@ -6,68 +6,130 @@
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
         SizeToContent="WidthAndHeight" FontFamily="{StaticResource UiFont}" Foreground="{StaticResource Text}"
         UseLayoutRounding="True" Opacity="0">
-    <Border x:Name="Card" Width="372" Margin="24" CornerRadius="14" BorderThickness="1" BorderBrush="#33FFFFFF" Background="#EB14110F">
+    <Window.Resources>
+        <Style x:Key="LiveRow" TargetType="Grid">
+            <Setter Property="Margin" Value="0,5" />
+        </Style>
+        <Style x:Key="RowGlyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{StaticResource Subtext}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+    <Border x:Name="Card" Width="304" Margin="24" CornerRadius="14" BorderThickness="1" BorderBrush="#2E2F35" Background="#F2141518">
+        <Border.RenderTransform><TranslateTransform x:Name="Slide" /></Border.RenderTransform>
         <Border.Effect>
-            <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5" />
+            <DropShadowEffect BlurRadius="28" ShadowDepth="6" Opacity="0.45" />
         </Border.Effect>
-        <StackPanel Margin="20,16,20,16">
+        <StackPanel x:Name="Rows" Margin="16,14,16,12">
             <Grid>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource AccentLight}" VerticalAlignment="Center" />
-                    <TextBlock Text="ZERK SENSE 5" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Subtext}" Margin="7,0,0,0" VerticalAlignment="Center" />
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Border Width="32" Height="32" CornerRadius="7" Background="#1FFFFFFF" Margin="0,0,10,0" ClipToBounds="True"
+                        Visibility="{Binding HasIcon, Converter={StaticResource OverlayVisible}}">
+                    <Image Source="{Binding Icon}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{StaticResource Subtext}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Visibility="{Binding HasBattery, Converter={StaticResource OverlayVisible}}">
-                    <ui:BatteryGauge Width="26" Height="13" Percent="{Binding BatteryPercent}" Charging="{Binding Charging}" Connected="True" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding BatteryText}" FontSize="12" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding HasBattery, Converter={StaticResource OverlayVisible}}">
+                    <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"
+                               Visibility="{Binding Charging, Converter={StaticResource OverlayVisible}}" />
+                    <ui:BatteryGauge Width="22" Height="11" Percent="{Binding BatteryPercent}" Charging="{Binding Charging}" Connected="True" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding BatteryText}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
 
-            <Grid Margin="0,12,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <Image Source="{Binding Icon}" Width="28" Height="28" Stretch="UniformToFill" Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
-                       Visibility="{Binding HasIcon, Converter={StaticResource OverlayVisible}}" />
-                <TextBlock Grid.Column="1" Text="{Binding Title}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Grid Margin="0,10,0,0" Visibility="{Binding HasMode, Converter={StaticResource OverlayVisible}}">
+                <TextBlock Text="Game sees" FontSize="12" Foreground="{StaticResource Subtext}" />
+                <TextBlock Text="{Binding ModeText}" FontSize="12" HorizontalAlignment="Right" />
             </Grid>
-            <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource Subtext}" TextWrapping="Wrap" Margin="0,3,0,0" />
 
-            <Border HorizontalAlignment="Left" CornerRadius="11" Padding="10,4" Margin="0,12,0,0" Background="{Binding ModeBrush}"
-                    Visibility="{Binding HasMode, Converter={StaticResource OverlayVisible}}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding ModeIcon}" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center" Foreground="White" />
-                    <TextBlock Text="{Binding ModeText}" FontSize="12" FontWeight="SemiBold" Margin="7,0,0,0" Foreground="White" />
-                </StackPanel>
-            </Border>
-            <TextBlock Text="{Binding ModeNote}" FontSize="11" Foreground="{StaticResource Subtext}" TextWrapping="Wrap" Margin="0,6,0,0"
-                       Visibility="{Binding HasModeNote, Converter={StaticResource OverlayVisible}}" />
+            <Border Height="1" Background="#26FFFFFF" Margin="0,10,0,6" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                <Ellipse x:Name="LiveDot" Width="6" Height="6" Fill="{StaticResource Success}" VerticalAlignment="Center" />
+                <TextBlock Text="Controller right now" FontSize="11" Foreground="{StaticResource Subtext}" Margin="7,0,0,0" />
+            </StackPanel>
 
-            <ItemsControl ItemsSource="{Binding Features}" Margin="0,12,0,0">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="26" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Border Width="18" Height="18" CornerRadius="9" Background="{Binding Brush}" VerticalAlignment="Center" HorizontalAlignment="Left">
-                                <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="#14110F"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+            <Grid Style="{StaticResource LiveRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE9E9;" Style="{StaticResource RowGlyph}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                <StackPanel Grid.Column="1">
+                    <Grid>
+                        <TextBlock Text="{Binding Live.TriggerText}" FontSize="12" />
+                        <TextBlock Text="{Binding Live.TriggerEffect}" FontSize="11" Foreground="{StaticResource Subtext}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="L2" FontSize="10" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Height="4" CornerRadius="2" Background="#26FFFFFF" VerticalAlignment="Center">
+                            <Border CornerRadius="2" Background="{StaticResource Subtext}" RenderTransformOrigin="0,0.5">
+                                <Border.RenderTransform><ScaleTransform ScaleX="{Binding Live.L2}" /></Border.RenderTransform>
                             </Border>
-                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="{Binding State}" FontSize="12" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                        </Border>
+                        <TextBlock Grid.Column="3" Text="R2" FontSize="10" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" />
+                        <Border Grid.Column="4" Height="4" CornerRadius="2" Background="#26FFFFFF" VerticalAlignment="Center">
+                            <Border CornerRadius="2" Background="{StaticResource Text}" RenderTransformOrigin="0,0.5">
+                                <Border.RenderTransform><ScaleTransform ScaleX="{Binding Live.R2}" /></Border.RenderTransform>
+                            </Border>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Grid>
 
-            <TextBlock Text="{Binding Callout}" FontSize="12" Foreground="{StaticResource Success}" TextWrapping="Wrap" Margin="0,10,0,0"
+            <Grid Style="{StaticResource LiveRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE877;" Style="{StaticResource RowGlyph}" />
+                <TextBlock Grid.Column="1" Text="{Binding Live.HapticsText}" FontSize="12" VerticalAlignment="Center" />
+                <ItemsControl Grid.Column="2" ItemsSource="{Binding Live.HapticsBars}" Height="16" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Width="3" Height="{Binding}" Margin="1,0" CornerRadius="1" Background="{StaticResource Text}" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+
+            <Grid Style="{StaticResource LiveRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE7AD;" Style="{StaticResource RowGlyph}" />
+                <TextBlock Grid.Column="1" Text="{Binding Live.GyroText}" FontSize="12" VerticalAlignment="Center" />
+                <Border Grid.Column="2" CornerRadius="8" Background="{StaticResource Accent}" Padding="7,1" VerticalAlignment="Center"
+                        Visibility="{Binding Live.GyroAiming, Converter={StaticResource OverlayVisible}}">
+                    <TextBlock Text="Aiming" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" />
+                </Border>
+            </Grid>
+
+            <Grid Style="{StaticResource LiveRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xEA80;" Style="{StaticResource RowGlyph}" />
+                <TextBlock Grid.Column="1" Text="{Binding Live.LightText}" FontSize="12" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Width="18" Height="8" CornerRadius="4" Background="{Binding Live.LightBrush}" VerticalAlignment="Center" />
+            </Grid>
+
+            <Grid Style="{StaticResource LiveRow}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Live.MicGlyph}" Style="{StaticResource RowGlyph}" />
+                <TextBlock Grid.Column="1" Text="{Binding Live.MicText}" FontSize="12" VerticalAlignment="Center" />
+            </Grid>
+
+            <Border Height="1" Background="#26FFFFFF" Margin="0,6,0,8" Visibility="{Binding HasSupport, Converter={StaticResource OverlayVisible}}" />
+            <TextBlock Text="{Binding Support}" FontSize="11" Foreground="{StaticResource Subtext}" TextWrapping="Wrap"
+                       Visibility="{Binding HasSupport, Converter={StaticResource OverlayVisible}}" />
+            <TextBlock Text="{Binding Callout}" FontSize="11" Foreground="{StaticResource Text}" TextWrapping="Wrap" Margin="0,6,0,0"
                        Visibility="{Binding HasCallout, Converter={StaticResource OverlayVisible}}" />
 
-            <Border Height="1" Background="#22FFFFFF" Margin="0,14,0,10" />
-            <Grid>
-                <TextBlock Text="{Binding Source}" FontSize="11" Foreground="#6E655D" />
-                <TextBlock Text="Ctrl+Alt+Z" FontSize="11" Foreground="#6E655D" HorizontalAlignment="Right" />
+            <Grid Margin="0,10,0,0">
+                <Border Height="2" CornerRadius="1" Background="#1FFFFFFF" VerticalAlignment="Center" Margin="0,0,70,0">
+                    <Border x:Name="Countdown" CornerRadius="1" Background="{StaticResource Subtext}" RenderTransformOrigin="0,0.5">
+                        <Border.RenderTransform><ScaleTransform x:Name="CountdownScale" /></Border.RenderTransform>
+                    </Border>
+                </Border>
+                <TextBlock Text="Ctrl+Alt+Z" FontSize="10" Foreground="{StaticResource Faint}" HorizontalAlignment="Right" />
             </Grid>
         </StackPanel>
     </Border>

@@ -256,7 +256,7 @@ sealed class GameManager : IDisposable
     public bool AudioHapticsOn => Current is { } s && (s.Profile.AudioHaptics ?? _cfg.AudioHapticsMode switch
     {
         2 => true,
-        1 => s.EffectiveMode == ControllerMode.Xbox360 || s.Pcgw?.Haptics != Support.Yes,
+        1 => s.EffectiveMode != ControllerMode.DualSense || s.Pcgw?.Haptics != Support.Yes,
         _ => false,
     });
 
@@ -264,7 +264,7 @@ sealed class GameManager : IDisposable
     {
         _bridge.SetAudioHapticsTarget(AudioHapticsOn && Current!.Game.ProcessId > 0 ? Current.Game.ProcessId : null);
         _bridge.SetGameNativeTriggers(Current is { } s && s.EffectiveMode == ControllerMode.DualSense && s.Pcgw?.AdaptiveTriggers == Support.Yes);
-        bool nativeGyro = Current is { } g && g.EffectiveMode == ControllerMode.DualSense && g.Pcgw?.Motion == Support.Yes;
+        bool nativeGyro = Current is { } g && g.EffectiveMode is ControllerMode.DualSense or ControllerMode.DualShock4 && g.Pcgw?.Motion == Support.Yes;
         if (_cfg.Now.NativeGyro != nativeGyro)
         {
             _cfg.Now.NativeGyro = nativeGyro;

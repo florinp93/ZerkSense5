@@ -7,6 +7,17 @@ enum ControllerMode
     Auto,
     DualSense,
     Xbox360,
+    DualShock4,
+}
+
+static class ControllerModes
+{
+    public static string Name(ControllerMode mode) => mode switch
+    {
+        ControllerMode.Xbox360 => "Xbox controller",
+        ControllerMode.DualShock4 => "DualShock 4",
+        _ => "DualSense",
+    };
 }
 
 sealed class GameProfile
@@ -49,8 +60,8 @@ sealed record Verdict(ControllerMode Recommended, string Summary, bool FromPcgw)
         }
 
         if (info.PlayStation == Support.Yes)
-            return new Verdict(ControllerMode.Xbox360,
-                "Supports DualShock 4 but not DualSense. Xbox 360 mode gives the most reliable input.", true);
+            return new Verdict(ControllerMode.DualShock4,
+                "Supports DualShock 4 but not DualSense. Games see a DualShock 4, so prompts show PlayStation buttons.", true);
 
         if (info.XInput == Support.Yes || info.ControllerSupport is Support.Yes or Support.Limited)
             return new Verdict(ControllerMode.Xbox360,

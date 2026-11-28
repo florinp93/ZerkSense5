@@ -43,6 +43,7 @@ sealed class BridgeService : IDisposable
     volatile DualSenseBt? _bt;
     volatile VirtualDualSense? _device;
     volatile VirtualXbox360? _xbox;
+    volatile VirtualDualShock4? _ds4;
     volatile ControllerMode _wantedMode = ControllerMode.DualSense;
     HidHide? _hidHide;
     LoopbackCapture? _capture;
@@ -66,6 +67,7 @@ sealed class BridgeService : IDisposable
         AudioHaptics = new AudioHaptics(config, _mixer);
         Triggers = new TriggerManager(config, () => _bt);
         _rumble.Changed += Triggers.OnRumble;
+        _rumble.Changed += (h, l) => _rumbleLevel = Math.Max(h, l) / 255f;
         _lighting = new LightingEngine(config, () => _bt, () => Controller, () => AudioHaptics.Level);
         Dsx = new DsxServer(config, Triggers, () => _bt, () => Controller, _lighting.NoteGameLightbar);
         Input = new InputMapper(config, TurnOff);
@@ -341,7 +343,7 @@ sealed class BridgeService : IDisposable
             }
             while (which == WaitHandle.WaitTimeout || which == 2 && _wantedMode == mode);
             if (which != 2) break;
-            Log.Info(_wantedMode == ControllerMode.Xbox360 ? "Switching to Xbox 360 mode" : "Switching to DualSense mode");
+            Log.Info($"Switching to {ControllerModes.Name(_wantedMode)} mode");
             Unplug(usbip);
             Thread.Sleep(400);
         }
@@ -370,6 +372,14 @@ sealed class BridgeService : IDisposable
             _xbox = x;
             device = x;
         }
+        else if (mode == ControllerMode.DualShock4)
+        {
+            var d = new VirtualDualShock4(Input);
+            d.Rumble += _rumble.Set;
+            d.Lightbar += OnGameLightbar;
+            _ds4 = d;
+            device = d;
+        }
         else
         {
             var d = new VirtualDualSense(Input, _audio, Config, OnGameReport);
@@ -381,7 +391,7 @@ sealed class BridgeService : IDisposable
         ResetGameControl(keepNative: true);
         Triggers.Apply();
         if (usbip != null && usbip.Attach())
-            Log.Info(mode == ControllerMode.Xbox360 ? "Virtual Xbox 360 controller plugged in" : "Virtual wired DualSense plugged in");
+            Log.Info($"Virtual {(mode == ControllerMode.DualSense ? "wired DualSense" : ControllerModes.Name(mode))} plugged in");
         Raise();
     }
 
@@ -391,10 +401,53 @@ sealed class BridgeService : IDisposable
         _server.Device = null;
         _device?.Release();
         _xbox?.Release();
+        _ds4?.Release();
         _device = null;
         _xbox = null;
+        _ds4 = null;
         _rumble.Stop();
         SetPlayerLeds(0);
+    }
+
+    volatile float _rumbleLevel;
+    (byte r, byte g, byte b)? _gameLight;
+
+    public float TakeHapticsLevel() => Math.Max(Math.Max(_audio.TakeHapticsPeak(), _rumbleLevel), AudioHaptics.Enabled ? Math.Min(1, AudioHaptics.Level) : 0);
+
+    public string HapticsSource => GameHaptics ? "from the game"
+        : _rumbleLevel > 0 || ActiveMode != ControllerMode.DualSense ? "from rumble"
+        : AudioHaptics.Enabled ? "from game audio" : "idle";
+
+    public (string Owner, string Effect) TriggerState(int side)
+    {
+        var effect = Triggers.Effective(side);
+        if (Triggers.ModActive && effect != null) return ("DSX mod", effect.Summary);
+        if (Triggers.GameOwns(side)) return ("the game", Triggers.LastCaptured(side) is { } raw ? TriggerEffect.Describe(raw) : "game effect");
+        if (effect != null) return ("your profile", effect.Summary);
+        return ("off", "no effect");
+    }
+
+    public (byte r, byte g, byte b, bool game) LightbarNow
+    {
+        get
+        {
+            if (_lighting.GameOwnsLightbar && _gameLight is { } g && Config.Now.Profile?.LightbarColor == null) return (g.r, g.g, g.b, true);
+            var c = Config.Now.LightbarColor;
+            return (c[0], c[1], c[2], false);
+        }
+    }
+
+    void OnGameLightbar(byte r, byte g, byte b)
+    {
+        if (Config.Now.Profile?.LightbarColor != null) return;
+        _gameLight = (r, g, b);
+        if (!_lighting.GameOwnsLightbar)
+        {
+            _lighting.NoteGameLightbar();
+            Log.Info("The game sets the lightbar itself; lighting effects paused");
+            Raise();
+        }
+        _bt?.SendState(new StateData { AllowLedColor = true, LedRed = r, LedGreen = g, LedBlue = b }.ToReport32());
     }
 
     void OnGameReport(StateData state)
@@ -409,11 +462,15 @@ sealed class BridgeService : IDisposable
                 state.LedGreen = mine[1];
                 state.LedBlue = mine[2];
             }
-            else if (!_lighting.GameOwnsLightbar)
+            else
             {
-                _lighting.NoteGameLightbar();
-                Log.Info("The game sets the lightbar itself; lighting effects paused");
-                Raise();
+                _gameLight = (state.LedRed, state.LedGreen, state.LedBlue);
+                if (!_lighting.GameOwnsLightbar)
+                {
+                    _lighting.NoteGameLightbar();
+                    Log.Info("The game sets the lightbar itself; lighting effects paused");
+                    Raise();
+                }
             }
         }
         if (!triggers && GameTriggers)

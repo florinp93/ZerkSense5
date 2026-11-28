@@ -95,6 +95,15 @@ sealed class AudioBridge
 
     public void ResetGameHaptics() => _gameHaptics = false;
 
+    float _peak;
+
+    public float TakeHapticsPeak()
+    {
+        float p = _peak;
+        _peak = 0;
+        return p;
+    }
+
     void OnHapticSample(float l, float r)
     {
         if (!_gameHaptics && (Math.Abs(l) > 0.02f || Math.Abs(r) > 0.02f))
@@ -103,6 +112,8 @@ sealed class AudioBridge
             GameHapticsStarted?.Invoke();
         }
         float gain = _cfg.Now.HapticsGain;
+        float a = Math.Max(Math.Abs(l), Math.Abs(r));
+        if (a > _peak) _peak = a;
         _hapticNative[_hapticPos] = l * gain;
         _hapticNative[_hapticPos + 1] = r * gain;
         _hapticPos += 2;

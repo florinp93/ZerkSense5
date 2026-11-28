@@ -17,7 +17,8 @@ static class Program
         if (args.Contains("--demo"))
         {
             using var demoService = new BridgeService(Demo.CreateConfig());
-            return new App(demoService, startHidden: false, demo: true).Run();
+            var snapshots = args.SkipWhile(a => a != "--snapshots").Skip(1).FirstOrDefault();
+            return new App(demoService, startHidden: false, demo: true, snapshots).Run();
         }
 
         var cfg = Config.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));

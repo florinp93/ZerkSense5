@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -17,6 +19,8 @@ partial class OverlayWindow : Window
     const int WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_LAYERED = 0x80000;
 
     readonly DispatcherTimer _hide = new();
+    readonly DispatcherTimer _live = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    BridgeService? _service;
 
     public OverlayWindow()
     {
@@ -30,13 +34,20 @@ partial class OverlayWindow : Window
         _hide.Tick += (_, _) =>
         {
             _hide.Stop();
-            Fade(0, 450, () => Hide());
+            Leave();
+        };
+        _live.Tick += (_, _) =>
+        {
+            if (DataContext is OverlayModel { Live: { } live } && _service != null) live.Update(_service);
         };
     }
 
-    internal void ShowFor(OverlayModel model, (int left, int top, int right, int bottom)? monitor, int seconds)
+    internal void ShowFor(OverlayModel model, BridgeService service, (int left, int top, int right, int bottom)? monitor, int seconds)
     {
+        _service = service;
+        model.Live?.Update(service);
         DataContext = model;
+        bool entering = !IsVisible || Opacity < 0.5;
         if (!IsVisible)
         {
             Opacity = 0;
@@ -59,17 +70,44 @@ partial class OverlayWindow : Window
         Top = top + 40;
         Topmost = false;
         Topmost = true;
-        Fade(1, 220, null);
+        if (entering) Enter();
+        _live.Start();
         _hide.Stop();
         _hide.Interval = TimeSpan.FromSeconds(seconds);
         _hide.Start();
+        CountdownScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0, TimeSpan.FromSeconds(seconds)));
     }
 
-    void Fade(double to, int ms, Action? done)
+    void Enter()
     {
-        var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new QuadraticEase() };
-        if (done != null) a.Completed += (_, _) => done();
-        BeginAnimation(OpacityProperty, a);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
+        Slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(48, 0, TimeSpan.FromMilliseconds(420)) { EasingFunction = ease });
+        if (!Motion.Enabled) return;
+        int i = 0;
+        foreach (UIElement row in Rows.Children)
+        {
+            if (row.Visibility != Visibility.Visible) continue;
+            var delay = TimeSpan.FromMilliseconds(60 + i++ * 35);
+            row.Opacity = 0;
+            row.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { BeginTime = delay });
+            var move = new TranslateTransform();
+            row.RenderTransform = move;
+            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(320)) { BeginTime = delay, EasingFunction = ease });
+        }
+    }
+
+    void Leave()
+    {
+        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(320)) { EasingFunction = new QuadraticEase() };
+        fade.Completed += (_, _) =>
+        {
+            if (Opacity > 0.01) return;
+            _live.Stop();
+            Hide();
+        };
+        Slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, 40, TimeSpan.FromMilliseconds(320)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } });
+        BeginAnimation(OpacityProperty, fade);
     }
 }
 
@@ -77,18 +115,18 @@ sealed record FeatureRow(string Name, Support Support, string? StateOverride = n
 {
     public string Glyph => Support switch
     {
-        Support.Yes => "",
-        Support.No => "",
-        Support.Limited or Support.Modded => "",
-        _ => "",
+        Support.Yes => "\uE73E",
+        Support.No => "\uE711",
+        Support.Limited or Support.Modded => "\uE7BA",
+        _ => "\uE9CE",
     };
 
     public Brush Brush => new SolidColorBrush(Support switch
     {
-        Support.Yes => Color.FromRgb(0x34, 0xD3, 0x99),
-        Support.No => Color.FromRgb(0x5A, 0x62, 0x73),
-        Support.Limited or Support.Modded => Color.FromRgb(0xFB, 0xBF, 0x24),
-        _ => Color.FromRgb(0x3A, 0x41, 0x50),
+        Support.Yes => Color.FromRgb(0x5B, 0xD0, 0x8F),
+        Support.No => Color.FromRgb(0x4A, 0x4C, 0x53),
+        Support.Limited or Support.Modded => Color.FromRgb(0xE8, 0xB8, 0x5A),
+        _ => Color.FromRgb(0x3A, 0x3C, 0x42),
     });
 
     public string State => StateOverride ?? Support switch
@@ -102,6 +140,95 @@ sealed record FeatureRow(string Name, Support Support, string? StateOverride = n
     };
 }
 
+sealed class OverlayLive : INotifyPropertyChanged
+{
+    const int Bars = 9;
+    readonly double[] _bars = new double[Bars];
+    double _level, _phase;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public double L2 { get; private set; }
+    public double R2 { get; private set; }
+    public string TriggerText { get; private set; } = "";
+    public string TriggerEffect { get; private set; } = "";
+    public string HapticsText { get; private set; } = "";
+    public IReadOnlyList<double> HapticsBars { get; private set; } = new double[Bars];
+    public string GyroText { get; private set; } = "";
+    public bool GyroAiming { get; private set; }
+    public string LightText { get; private set; } = "";
+    public Brush LightBrush { get; private set; } = Brushes.Transparent;
+    public string MicText { get; private set; } = "";
+    public string MicGlyph { get; private set; } = "\uE720";
+
+    public void Update(BridgeService s)
+    {
+        var input = s.LastInput;
+        L2 = input is { Length: >= 6 } ? input[4] / 255.0 : 0;
+        R2 = input is { Length: >= 6 } ? input[5] / 255.0 : 0;
+
+        var (lOwner, lEffect) = s.TriggerState(0);
+        var (rOwner, rEffect) = s.TriggerState(1);
+        string owner = rOwner != "off" ? rOwner : lOwner;
+        TriggerText = owner == "off" ? "Triggers · no effect" : $"Triggers · {owner}";
+        TriggerEffect = rOwner != "off" ? $"R2 {Short(rEffect)}" : lOwner != "off" ? $"L2 {Short(lEffect)}" : "";
+
+        double target = Math.Clamp(s.TakeHapticsLevel() * 1.6, 0, 1);
+        _level = target > _level ? target : _level * 0.86;
+        _phase += 0.55;
+        for (int i = 0; i < Bars; i++)
+        {
+            double wave = 0.55 + 0.45 * Math.Sin(_phase + i * 1.3);
+            _bars[i] = 3 + 13 * _level * wave;
+        }
+        HapticsBars = (double[])_bars.Clone();
+        HapticsText = _level > 0.05 ? $"Haptics · {s.HapticsSource}" : "Haptics · quiet";
+
+        var cfg = s.Config;
+        bool native = cfg.Now.NativeGyro && cfg.Now.Profile?.GyroMode == null;
+        GyroAiming = s.Input.GyroEngaged;
+        GyroText = native ? "Gyro · native in this game"
+            : cfg.Now.GyroMode == GyroMode.Off ? "Gyro · off"
+            : GyroAiming ? $"Gyro · {(cfg.Now.GyroMode == GyroMode.Stick ? "right stick" : "mouse")}"
+            : cfg.GyroActivation switch
+            {
+                GyroActivation.HoldToAim => $"Gyro · hold {Pad.Name(cfg.GyroButton)} to aim",
+                GyroActivation.HoldToPause => "Gyro · paused",
+                GyroActivation.Toggle => $"Gyro · {Pad.Name(cfg.GyroButton)} turns it on",
+                _ => "Gyro · ready",
+            };
+
+        var (r, g, b, game) = s.LightbarNow;
+        LightText = game ? "Lightbar · set by the game" : cfg.Now.Profile?.LightbarColor != null ? "Lightbar · this game's colour" : "Lightbar · your colour";
+        if (LightBrush is not SolidColorBrush current || current.Color != Color.FromRgb(r, g, b))
+            LightBrush = new SolidColorBrush(Color.FromRgb(r, g, b));
+
+        bool muted = s.Controller?.MicMuted == true;
+        MicText = muted ? "Mic muted" : "Mic on";
+        MicGlyph = muted ? "\uEC54" : "\uE720";
+
+        Notify(null);
+    }
+
+    static string Short(string effect)
+    {
+        int cut = effect.IndexOf(' ');
+        string head = cut > 0 ? effect[..cut] : effect;
+        return head.ToLowerInvariant() switch
+        {
+            "weapon" => "weapon",
+            "resistance" => "resistance",
+            "slope" => "slope",
+            "bow" => "bow",
+            "vibration" => "vibration",
+            "captured:" => "captured",
+            _ => effect,
+        };
+    }
+
+    void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
 sealed class OverlayModel
 {
     public string Title { get; init; } = "";
@@ -110,77 +237,80 @@ sealed class OverlayModel
     public string Subtitle { get; init; } = "";
     public bool HasMode { get; init; }
     public string ModeText { get; init; } = "";
-    public string ModeIcon { get; init; } = "";
-    public Brush ModeBrush { get; init; } = Brushes.Transparent;
-    public string ModeNote { get; init; } = "";
-    public bool HasModeNote => ModeNote.Length > 0;
-    public List<FeatureRow> Features { get; init; } = new();
+    public string Support { get; init; } = "";
+    public bool HasSupport => Support.Length > 0;
     public string Callout { get; init; } = "";
     public bool HasCallout => Callout.Length > 0;
-    public string Source { get; init; } = "";
     public bool HasBattery { get; init; }
     public int BatteryPercent { get; init; }
     public bool Charging { get; init; }
     public string BatteryText => $"{BatteryPercent}%";
+    public OverlayLive? Live { get; init; }
 
     public static OverlayModel Build(GameSession? s, ControllerStatus? c, Config cfg, ImageSource? icon = null)
     {
         bool battery = c != null && c.BatteryPercent > 0;
+        var live = c == null ? null : new OverlayLive();
         if (s == null)
         {
             return new OverlayModel
             {
                 Title = c == null ? "No controller" : c.IsEdge ? "DualSense Edge" : "DualSense",
-                Subtitle = c == null ? "Turn on your DualSense to connect." : "No game detected.",
+                Subtitle = c == null ? "Turn on your DualSense to connect." : "No game running · Default profile",
                 HasBattery = battery,
                 BatteryPercent = c?.BatteryPercent ?? 0,
                 Charging = c?.Power == PowerState.Charging,
-                Source = "Zerk Sense 5",
+                Live = live,
             };
         }
 
         var p = s.Pcgw;
-        var rows = new List<FeatureRow>();
-        bool xbox = s.EffectiveMode == ControllerMode.Xbox360;
-        if (xbox)
+        var mode = s.EffectiveMode;
+        int changes = Changes(s.Profile);
+        string supports = "";
+        if (mode == ControllerMode.DualShock4)
         {
-            if (p != null) rows.Add(new FeatureRow("Xbox controllers", p.XInput));
-            rows.Add(new FeatureRow(cfg.RumbleStyle == 0 ? "Rumble as HD haptics" : "Rumble (classic)", Support.Yes, "Zerk Sense 5"));
-            rows.Add(new FeatureRow("Player LEDs", Support.Yes, "Zerk Sense 5"));
-            rows.Add(new FeatureRow("Adaptive triggers", Support.No, "Not in Xbox mode"));
-            if (cfg.Now.GyroMode != GyroMode.Off) rows.Add(new FeatureRow("Gyro aiming", Support.Yes, "Zerk Sense 5"));
+            string rumble = cfg.RumbleStyle == 0 ? "HD haptics" : "classic rumble";
+            supports = $"DualShock 4 mode: PlayStation prompts, rumble as {rumble}, and the game's light bar colour" + (p?.Motion == Games.Support.Yes ? ", plus its gyro." : ".");
         }
-        else if (p != null)
+        else if (p != null && mode == ControllerMode.DualSense)
         {
-            rows.Add(new FeatureRow("HD haptics", p.Haptics));
-            rows.Add(new FeatureRow("Adaptive triggers", p.AdaptiveTriggers));
-            rows.Add(new FeatureRow("Lightbar", p.LightBar));
-            rows.Add(new FeatureRow("Controller speaker", p.Speaker));
-            rows.Add(p.Motion == Support.Yes ? new FeatureRow("Gyro", Support.Yes, "Native gyro")
-                : cfg.Now.GyroMode != GyroMode.Off ? new FeatureRow("Gyro aiming", Support.Yes, "Zerk Sense 5")
-                : new FeatureRow("Gyro", p.Motion));
-            rows.Add(new FeatureRow("PlayStation prompts", p.PlayStationPrompts,
-                p.PromptMod != null && p.PlayStationPrompts != Support.Yes ? "Mod available" : null));
+            var yes = new List<string>();
+            if (p.Haptics == Games.Support.Yes) yes.Add("HD haptics");
+            if (p.AdaptiveTriggers == Games.Support.Yes) yes.Add("adaptive triggers");
+            if (p.LightBar == Games.Support.Yes) yes.Add("lightbar");
+            if (p.Motion == Games.Support.Yes) yes.Add("gyro");
+            if (p.Speaker == Games.Support.Yes) yes.Add("speaker");
+            supports = yes.Count == 0 ? "The game doesn't use DualSense features itself." : "The game uses " + Join(yes) + ".";
+        }
+        else if (mode == ControllerMode.Xbox360)
+        {
+            supports = "Xbox controller mode: rumble plays as " + (cfg.RumbleStyle == 0 ? "HD haptics" : "classic rumble") + ", player number on the touchpad LEDs.";
         }
 
-        string modeText = (s.Profile.Mode == ControllerMode.Auto ? "Recommended: " : "Profile: ") + (xbox ? "Xbox 360 mode" : "DualSense mode");
         return new OverlayModel
         {
             Title = s.Game.Name,
             Icon = icon,
-            Subtitle = s.LookingUp ? "Looking up PCGamingWiki…" : s.Verdict.Summary,
+            Subtitle = s.LookingUp ? "Looking up PCGamingWiki…"
+                : changes == 0 ? "Default profile" : changes == 1 ? "Profile · 1 change from Default" : $"Profile · {changes} changes from Default",
             HasMode = true,
-            ModeText = modeText,
-            ModeIcon = xbox ? "" : "",
-            ModeBrush = new SolidColorBrush(xbox ? Color.FromRgb(0x10, 0x7C, 0x10) : Color.FromRgb(0x25, 0x63, 0xEB)),
-            Features = rows,
-            Callout = p?.PromptMod != null && !xbox && p.PlayStationPrompts != Support.Yes
-                ? "PlayStation button prompts mod available. Open Zerk Sense 5 for the link and steps."
-                : p?.WiredOnly == true && p.SupportsDualSense ? "✓  Wired-only features unlocked over Bluetooth" : "",
-            Source = p != null ? "Source: PCGamingWiki" : s.Game.Source,
+            ModeText = (mode == ControllerMode.DualSense ? "Wired DualSense" : ControllerModes.Name(mode)) + (s.Profile.Mode == ControllerMode.Auto ? " · auto" : ""),
+            Support = supports,
+            Callout = p?.PromptMod != null && mode == ControllerMode.DualSense && p.PlayStationPrompts != Games.Support.Yes
+                ? "A PlayStation button prompts mod is available. Open Zerk Sense 5 for the steps."
+                : "",
             HasBattery = battery,
             BatteryPercent = c?.BatteryPercent ?? 0,
             Charging = c?.Power == PowerState.Charging,
+            Live = live,
         };
     }
+
+    static int Changes(GameProfile p) =>
+        (p.Mode != ControllerMode.Auto ? 1 : 0) + (p.CustomTriggers != null || p.TriggerReduce != null ? 1 : 0)
+        + (p.HapticsGain != null || p.AudioHaptics != null ? 1 : 0) + (p.LightbarColor != null ? 1 : 0)
+        + (p.GyroMode != null || p.GyroSensitivity != null ? 1 : 0) + (p.TouchpadMouse != null ? 1 : 0) + (p.Bindings != null ? 1 : 0);
+
+    static string Join(List<string> items) => items.Count == 1 ? items[0] : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1];
 }

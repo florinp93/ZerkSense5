@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ZerkSense5.Games;
 
 namespace ZerkSense5.UI;
@@ -11,16 +13,22 @@ sealed class App : Application
     TrayIcon? _tray;
     GameManager? _games;
     OverlayWindow? _overlay;
+    ToastWindow? _toast;
+    PowerState? _lastPower;
+    bool? _lastTouchpad, _lastGyro;
+    bool _lowToast;
     Hotkey? _hotkey;
     bool _exiting, _hintShown;
 
     readonly bool _demo;
+    readonly string? _snapshots;
 
-    public App(BridgeService service, bool startHidden, bool demo = false)
+    public App(BridgeService service, bool startHidden, bool demo = false, string? snapshots = null)
     {
         _service = service;
         _startHidden = startHidden;
         _demo = demo;
+        _snapshots = snapshots;
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         Resources.MergedDictionaries.Add(new ResourceDictionary
         {
@@ -74,6 +82,8 @@ sealed class App : Application
         _tray.OpenRequested += ShowWindow;
         _tray.ExitRequested += ExitApp;
         _service.Changed += () => Dispatcher.BeginInvoke(() => _tray?.Update());
+        _toast = new ToastWindow();
+        _service.Changed += () => Dispatcher.BeginInvoke(NoticeChanges);
         SingleInstance.Listen(() => Dispatcher.BeginInvoke(ShowWindow));
 
         if (!_startHidden) ShowWindow();
@@ -81,12 +91,84 @@ sealed class App : Application
         {
             _service.EnterDemo(Demo.Controller, Demo.Input);
             _games.StartDemo(Demo.Running);
+            if (_snapshots != null) _ = SnapshotsAsync(vm, _snapshots);
         }
         else if (!_service.Config.SkipSetupPrompt && SetupWindow.AnyMissing(_service.Config))
         {
             if (_startHidden) _tray.ShowInfo("Zerk Sense 5 needs a driver", "Open Zerk Sense 5 to install usbip-win2 and HidHide.");
             else Dispatcher.BeginInvoke(ShowSetup, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
+    }
+
+    async Task SnapshotsAsync(MainViewModel vm, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        await Task.Delay(3000);
+
+        async Task Shot(string name, Action set, Func<FrameworkElement?>? target = null)
+        {
+            set();
+            await Task.Delay(900);
+            if ((target != null ? target() : _window?.Content as FrameworkElement) is not FrameworkElement root) return;
+            int w = (int)Math.Ceiling(root.ActualWidth + root.Margin.Left + root.Margin.Right);
+            int h = (int)Math.Ceiling(root.ActualHeight + root.Margin.Top + root.Margin.Bottom);
+            var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            var back = new DrawingVisual();
+            using (var dc = back.RenderOpen()) dc.DrawRectangle((Brush)Resources["Bg"], null, new Rect(0, 0, w, h));
+            bmp.Render(back);
+            bmp.Render(root);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bmp));
+            using var file = File.Create(Path.Combine(dir, name + ".png"));
+            png.Save(file);
+        }
+
+        string[] features = ["mode", "triggers", "haptics", "lightbar", "gyro", "touchpad", "buttons", "audio"];
+        await Shot("controller", () => vm.PageIndex = 0);
+        foreach (var f in features) await Shot("game-" + f, () => { vm.CloseFeature.Execute(null); vm.ScopeIndex = 0; vm.OpenFeature.Execute(f); });
+        await Shot("controller-default", () => { vm.CloseFeature.Execute(null); vm.ScopeIndex = 1; });
+        foreach (var f in features.Skip(1)) await Shot("default-" + f, () => { vm.CloseFeature.Execute(null); vm.ScopeIndex = 1; vm.OpenFeature.Execute(f); });
+        await Shot("games-grid", () => { vm.PageIndex = 1; vm.GamesView = 0; });
+        await Shot("games-list", () => vm.GamesView = 1);
+        await Shot("game-page", () => { vm.GamesView = 0; vm.OpenGame.Execute(vm.GameList.Skip(1).FirstOrDefault()); });
+        for (int i = 0; i < 7; i++)
+        {
+            int section = i;
+            await Shot("settings-" + section, () => { vm.PageIndex = 2; vm.SettingsSection = section; });
+        }
+        await Shot("overlay", () => ShowOverlay(_games?.Current), () => _overlay?.Content as FrameworkElement);
+        await Shot("toast", () => _toast?.Pop("\uE945", "Charging · 85%"), () => _toast?.Content as FrameworkElement);
+        ExitApp();
+    }
+
+    void NoticeChanges()
+    {
+        if (_toast == null) return;
+        var c = _service.Controller;
+        var power = c?.Power;
+        if (c != null && _lastPower != null && power != _lastPower)
+        {
+            if (power == PowerState.Charging) _toast.Pop("\uE945", $"Charging · {c.BatteryPercent}%");
+            else if (power == PowerState.Full) _toast.Pop("\uE945", "Fully charged");
+        }
+        _lastPower = power;
+
+        if (c is { Power: PowerState.Discharging, BatteryPercent: > 0 and <= 10 } && _service.Config.LowBatteryAlert)
+        {
+            if (!_lowToast) _toast.Pop("\uE851", $"Battery low · {c.BatteryPercent}%");
+            _lowToast = true;
+        }
+        else if (power is PowerState.Charging or PowerState.Full) _lowToast = false;
+
+        bool touchpad = _service.Input.TouchpadMouseOn;
+        if (c != null && _lastTouchpad != null && touchpad != _lastTouchpad)
+            _toast.Pop("\uE7C9", touchpad ? "Touchpad mouse on" : "Touchpad mouse off");
+        _lastTouchpad = c == null ? null : touchpad;
+
+        bool gyro = _service.Input.GyroEngaged;
+        if (_service.Config.GyroActivation == GyroActivation.Toggle && _lastGyro != null && gyro != _lastGyro)
+            _toast.Pop("\uE7AD", gyro ? "Gyro aiming on" : "Gyro aiming off");
+        _lastGyro = c == null ? null : gyro;
     }
 
     async Task<bool> OfferUpdateAsync()
@@ -108,7 +190,7 @@ sealed class App : Application
         var monitor = session != null ? GameDetector.MonitorOf(session.Game.ProcessId) : null;
         var icon = session == null ? null : await GameArt.IconAsync(session.Game.ExePath)
                    ?? (session.Game.SteamAppId is int appId ? await GameArt.CoverAsync(appId, null) : null);
-        _overlay?.ShowFor(OverlayModel.Build(session, _service.Controller, _service.Config, icon), monitor, _service.Config.OverlaySeconds);
+        _overlay?.ShowFor(OverlayModel.Build(session, _service.Controller, _service.Config, icon), _service, monitor, _service.Config.OverlaySeconds);
     }
 
     void ShowSetup()
@@ -131,6 +213,7 @@ sealed class App : Application
         _hotkey?.Dispose();
         _games?.Dispose();
         _overlay?.Close();
+        _toast?.Close();
         _tray?.Dispose();
         _window?.Close();
         Shutdown();

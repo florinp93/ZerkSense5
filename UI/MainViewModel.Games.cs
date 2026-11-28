@@ -41,6 +41,21 @@ sealed class GameListItem : INotifyPropertyChanged
 
     public override string ToString() => Name;
 
+    ImageSource? _cover;
+
+    public ImageSource? Cover
+    {
+        get => _cover;
+        set
+        {
+            _cover = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Cover)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasCover)));
+        }
+    }
+
+    public bool HasCover => _cover != null;
+
     public ImageSource? Icon
     {
         get => _icon;
@@ -140,6 +155,7 @@ partial class MainViewModel
         _games.Changed += () => Application.Current?.Dispatcher.BeginInvoke(() =>
         {
             RebuildGameList();
+            if (_page == 0 && _feature == null) FollowRunningGame();
             if (_selected != null && _games.Current?.Game.Key == _selected.Key)
             {
                 _selectedPcgw = _games.Current.Pcgw;
@@ -197,9 +213,9 @@ partial class MainViewModel
     {
         var lib = _games.Library.FirstOrDefault(g => g.Key == item.Key);
         string? exe = item.Exe ?? (lib == null ? null : await Task.Run(() => GameLibrary.GuessExe(lib)));
-        item.Icon = await GameArt.IconAsync(exe) ?? (item.SteamAppId is int appId ? await GameArt.CoverAsync(appId, null) : null);
+        if (item.SteamAppId is int appId) item.Cover = await GameArt.CoverAsync(appId, null);
+        item.Icon = await GameArt.IconAsync(exe) ?? item.Cover;
         if (item.Key == _selected?.Key) Notify(nameof(SelectedIcon));
-        if (item.Key == _games.Current?.Game.Key) Notify(nameof(GameIcon));
     }
 
     void Select(GameListItem? item)
@@ -279,8 +295,6 @@ partial class MainViewModel
     {
         foreach (var p in new[]
                  {
-                     nameof(HasGame), nameof(NoGame), nameof(GameTitle), nameof(GameSource), nameof(GameVerdict), nameof(GameIcon),
-                     nameof(GameModeText), nameof(GameModeBrush), nameof(GameModeNote), nameof(HasGameModeNote),
                      nameof(SelectedGame), nameof(HasSelection), nameof(SelectedName), nameof(SelectedSource), nameof(SelectedIcon),
                      nameof(SelectedRows), nameof(SelectedPcgwUrl), nameof(HasSelectedPcgw), nameof(SelectedVerdict),
                      nameof(MatchText), nameof(IsAutoMatch), nameof(Matching), nameof(SelectedCover), nameof(HasCover),
@@ -294,23 +308,10 @@ partial class MainViewModel
                  })
             Notify(p);
         TriggerLab?.SelectedGameChanged();
+        NotifyShell();
     }
 
     GameSession? S => _games.Current;
-    public bool HasGame => S != null;
-    public bool NoGame => S == null;
-    public string GameTitle => S?.Game.Name ?? "";
-    public ImageSource? GameIcon => S == null ? null : GameList.FirstOrDefault(i => i.Key == S.Game.Key)?.Icon;
-    public string GameSource => S == null ? "" : S.Game.ExePath.Length == 0 ? S.Game.Source : $"{S.Game.Source} · {Path.GetFileName(S.Game.ExePath)}";
-    public string GameVerdict => S == null ? "" : S.LookingUp ? "Looking up PCGamingWiki…" : S.Verdict.Summary;
-    public string GameModeText => S == null ? "" :
-        (S.Profile.Mode == ControllerMode.Auto ? "Recommended: " : "Profile: ") +
-        (S.EffectiveMode == ControllerMode.Xbox360 ? "Xbox 360 mode" : "DualSense mode");
-    public Brush GameModeBrush => new SolidColorBrush(S?.EffectiveMode == ControllerMode.Xbox360
-        ? Color.FromRgb(0x10, 0x7C, 0x10) : Color.FromRgb(0x25, 0x63, 0xEB));
-    public string GameModeNote => S?.EffectiveMode == ControllerMode.Xbox360
-        ? "The game sees an Xbox 360 controller; its rumble plays as DualSense feedback." : "";
-    public bool HasGameModeNote => GameModeNote.Length > 0;
 
     public bool HasGames => GameList.Count > 0 || _gameFilter.Length > 0;
 

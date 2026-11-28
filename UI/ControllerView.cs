@@ -55,15 +55,21 @@ sealed class ControllerView : FrameworkElement
     static readonly Point StickL = new(351.764, 528.548), StickR = new(763.456, 528.548), Ps = new(557, 532);
     const double FaceR = 34.957, StickWell = 87.347, StickCap = 57.193;
 
-    static readonly Brush Shell = Frozen(new SolidColorBrush(Color.FromRgb(0x1C, 0x19, 0x17)));
-    static readonly Brush Well = Frozen(new SolidColorBrush(Color.FromRgb(0x12, 0x10, 0x0E)));
-    static readonly Brush Lit = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0x5F, 0x2E)));
-    static readonly Brush LitSoft = Frozen(new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0x5F, 0x2E)));
-    static readonly Brush Ink = Frozen(new SolidColorBrush(Color.FromRgb(0x1A, 0x0D, 0x07)));
-    static readonly Pen Line = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x8A, 0x80, 0x76)), 4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round });
-    static readonly Pen Dim = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x5E, 0x56, 0x4E)), 4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round });
+    static readonly Geometry Core = G("M300,196 L818,196 L852,430 L790,655 L328,655 L266,430 Z");
+
+    static readonly Brush Shell = Frozen(new SolidColorBrush(Color.FromRgb(0xE6, 0xE6, 0xEA)));
+    static readonly Brush CoreFill = Frozen(new SolidColorBrush(Color.FromRgb(0x17, 0x18, 0x1B)));
+    static readonly Brush Well = Frozen(new SolidColorBrush(Color.FromRgb(0x0D, 0x0E, 0x10)));
+    static readonly Brush Cap = Frozen(new SolidColorBrush(Color.FromRgb(0x22, 0x23, 0x27)));
+    static readonly Brush Lit = Frozen(new SolidColorBrush(Color.FromRgb(0x6E, 0xA8, 0xFF)));
+    static readonly Brush LitSoft = Frozen(new SolidColorBrush(Color.FromArgb(0x55, 0x6E, 0xA8, 0xFF)));
+    static readonly Brush MuteLed = Frozen(new SolidColorBrush(Color.FromRgb(0xF2, 0x7A, 0x3A)));
+    static readonly Brush Mark = Frozen(new SolidColorBrush(Color.FromRgb(0x8E, 0x90, 0x97)));
+    static readonly Pen ShellEdge = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0xC4, 0xC5, 0xCC)), 3) { LineJoin = PenLineJoin.Round });
+    static readonly Pen DarkEdge = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x2E, 0x2F, 0x35)), 3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round });
+    static readonly Pen MarkPen = Frozen(new Pen(Mark, 5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round });
     static readonly Pen LitPen = Frozen(new Pen(Lit, 5) { LineJoin = PenLineJoin.Round });
-    static readonly Pen InkPen = Frozen(new Pen(Ink, 5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round });
+    static readonly Pen InkPen = Frozen(new Pen(Brushes.White, 5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round });
 
     byte[]? _last;
 
@@ -106,7 +112,7 @@ sealed class ControllerView : FrameworkElement
         if (k <= 0) return;
         dc.PushTransform(new TranslateTransform((ActualWidth - W * k) / 2, (ActualHeight - H * k) / 2));
         dc.PushTransform(new ScaleTransform(k, k));
-        if (!Connected) dc.PushOpacity(0.35);
+        if (!Connected) dc.PushOpacity(0.4);
 
         var s = Connected ? _last : null;
         bool Btn(int i, int mask) => s != null && (s[i] & mask) != 0;
@@ -114,25 +120,24 @@ sealed class ControllerView : FrameworkElement
 
         DrawTrigger(dc, L2, s?[4] ?? 0);
         DrawTrigger(dc, R2, s?[5] ?? 0);
-        dc.DrawGeometry(Shell, Line, GripLeft);
-        dc.DrawGeometry(Shell, Line, GripRight);
-        dc.DrawGeometry(null, Line, Underside);
-        dc.DrawGeometry(null, Line, ShoulderLeft);
-        dc.DrawGeometry(null, Line, ShoulderRight);
-        Part(dc, L1, Btn(8, 0x01));
-        Part(dc, R1, Btn(8, 0x02));
+        dc.DrawGeometry(CoreFill, null, Core);
+        dc.DrawGeometry(CoreFill, DarkEdge, Underside);
+        dc.DrawGeometry(Shell, ShellEdge, GripLeft);
+        dc.DrawGeometry(Shell, ShellEdge, GripRight);
+        dc.DrawGeometry(Btn(8, 0x01) ? Lit : CoreFill, DarkEdge, L1);
+        dc.DrawGeometry(Btn(8, 0x02) ? Lit : CoreFill, DarkEdge, R1);
 
         var glow = Lightbar.Clone();
-        glow.Opacity = 0.3;
-        var glowPen = new Pen(glow, 22) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        var barPen = new Pen(Lightbar, 6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        glow.Opacity = 0.35;
+        var glowPen = new Pen(glow, 20) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var barPen = new Pen(Lightbar, 7) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         foreach (var (a, b) in new[] { (new Point(300, 205), new Point(328, 350)), (new Point(818, 205), new Point(790, 350)) })
         {
             dc.DrawLine(glowPen, a, b);
             dc.DrawLine(barPen, a, b);
         }
 
-        dc.DrawGeometry(Well, Btn(9, 0x02) ? LitPen : Line, Touchpad);
+        dc.DrawGeometry(Shell, Btn(9, 0x02) ? LitPen : ShellEdge, Touchpad);
         if (s != null)
         {
             dc.PushClip(Touchpad);
@@ -148,10 +153,10 @@ sealed class ControllerView : FrameworkElement
             dc.Pop();
         }
 
-        Part(dc, Create, Btn(8, 0x10));
-        Part(dc, Options, Btn(8, 0x20));
-        dc.DrawGeometry(null, Dim, CreateIcon);
-        dc.DrawGeometry(null, Dim, OptionsIcon);
+        dc.DrawGeometry(Btn(8, 0x10) ? Lit : CoreFill, DarkEdge, Create);
+        dc.DrawGeometry(Btn(8, 0x20) ? Lit : CoreFill, DarkEdge, Options);
+        dc.DrawGeometry(null, MarkPen, CreateIcon);
+        dc.DrawGeometry(null, MarkPen, OptionsIcon);
 
         Arrow(dc, DpadUp, ArrowUp, hat is 7 or 0 or 1);
         Arrow(dc, DpadRight, ArrowRight, hat is 1 or 2 or 3);
@@ -166,19 +171,17 @@ sealed class ControllerView : FrameworkElement
         Stick(dc, StickL, s?[0] ?? 128, s?[1] ?? 128, Btn(8, 0x40));
         Stick(dc, StickR, s?[2] ?? 128, s?[3] ?? 128, Btn(8, 0x80));
 
-        dc.DrawEllipse(Btn(9, 0x01) ? Lit : Well, Line, Ps, 24, 24);
-        dc.DrawGeometry(MicMuted ? Lit : Btn(9, 0x04) ? LitSoft : Well, Line, Mute);
+        dc.DrawEllipse(Btn(9, 0x01) ? Lit : Well, DarkEdge, Ps, 24, 24);
+        dc.DrawGeometry(MicMuted ? MuteLed : Btn(9, 0x04) ? Lit : Well, DarkEdge, Mute);
 
         if (!Connected) dc.Pop();
         dc.Pop();
         dc.Pop();
     }
 
-    static void Part(DrawingContext dc, Geometry g, bool on) => dc.DrawGeometry(on ? Lit : Well, on ? LitPen : Line, g);
-
     static void DrawTrigger(DrawingContext dc, Geometry g, byte value)
     {
-        dc.DrawGeometry(Well, Line, g);
+        dc.DrawGeometry(CoreFill, DarkEdge, g);
         if (value < 3) return;
         var b = g.Bounds;
         double h = b.Height * value / 255.0;
@@ -189,22 +192,22 @@ sealed class ControllerView : FrameworkElement
 
     static void Arrow(DrawingContext dc, Geometry pad, Geometry arrow, bool on)
     {
-        Part(dc, pad, on);
-        dc.DrawGeometry(on ? Ink : Dim.Brush, null, arrow);
+        dc.DrawGeometry(on ? Lit : Shell, on ? LitPen : ShellEdge, pad);
+        dc.DrawGeometry(on ? Brushes.White : Mark, null, arrow);
     }
 
     static void Face(DrawingContext dc, Point c, Geometry mark, bool on)
     {
-        dc.DrawEllipse(on ? Lit : Well, on ? LitPen : Line, c, FaceR, FaceR);
-        dc.DrawGeometry(null, on ? InkPen : Dim, mark);
+        dc.DrawEllipse(on ? Lit : Shell, on ? LitPen : ShellEdge, c, FaceR, FaceR);
+        dc.DrawGeometry(null, on ? InkPen : MarkPen, mark);
     }
 
     static void Stick(DrawingContext dc, Point c, byte x, byte y, bool pressed)
     {
-        dc.DrawEllipse(Well, Line, c, StickWell, StickWell);
+        dc.DrawEllipse(Well, null, c, StickWell, StickWell);
         var cap = new Point(c.X + (x - 128) / 128.0 * 26, c.Y + (y - 128) / 128.0 * 26);
         bool moved = Math.Abs(x - 128) > 20 || Math.Abs(y - 128) > 20;
-        dc.DrawEllipse(pressed ? Lit : Shell, pressed ? LitPen : moved ? LitPen : Line, cap, StickCap, StickCap);
-        dc.DrawEllipse(null, Dim, cap, StickCap * 0.62, StickCap * 0.62);
+        dc.DrawEllipse(pressed ? Lit : Cap, pressed || moved ? LitPen : DarkEdge, cap, StickCap, StickCap);
+        dc.DrawEllipse(null, DarkEdge, cap, StickCap * 0.62, StickCap * 0.62);
     }
 }

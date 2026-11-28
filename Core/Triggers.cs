@@ -17,6 +17,18 @@ sealed class TriggerEffect
 
     public TriggerEffect Clone() => (TriggerEffect)MemberwiseClone();
 
+    public static string Describe(byte[]? raw) => raw is not { Length: > 0 } ? "no effect" : raw[0] switch
+    {
+        0x21 or 0x01 => "resistance",
+        0x25 or 0x02 => "weapon click",
+        0x22 => "bow",
+        0x23 => "galloping",
+        0x26 or 0x06 => "vibration",
+        0x27 => "machine gun",
+        0x00 or 0x05 => "no effect",
+        _ => "custom effect",
+    };
+
     public byte[] Encode()
     {
         var e = new byte[11];

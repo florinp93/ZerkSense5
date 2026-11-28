@@ -63,7 +63,7 @@ partial class MainViewModel
     public bool TouchpadMouse
     {
         get => _cfg.TouchpadMouse;
-        set { _cfg.TouchpadMouse = value; Saved(); Notify(nameof(TouchpadMouseState)); Notify(nameof(TouchpadMouseActive)); }
+        set { _cfg.TouchpadMouse = value; Saved(); Notify(nameof(TouchpadMouseState)); }
     }
 
     public double TouchpadSpeed
@@ -83,8 +83,6 @@ partial class MainViewModel
         get => _cfg.TouchpadRightClickZone;
         set { _cfg.TouchpadRightClickZone = value; Saved(); }
     }
-
-    public bool TouchpadMouseActive => _service.Input.TouchpadMouseOn;
 
     public string TouchpadMouseState
     {
@@ -314,20 +312,6 @@ partial class MainViewModel
             if (EditProfile is not { } profile) return;
             profile.Bindings = value == 1 ? false : null;
             ProfileChanged();
-        }
-    }
-
-    public bool GameInControl => _service.GameTriggers || _service.GameLightbar || _service.GameHaptics;
-
-    public string GameControlText
-    {
-        get
-        {
-            var parts = new List<string>();
-            if (_service.GameTriggers) parts.Add("triggers");
-            if (_service.GameLightbar) parts.Add("lightbar");
-            if (_service.GameHaptics) parts.Add("haptics");
-            return parts.Count == 0 ? "" : "Game controls " + string.Join(", ", parts);
         }
     }
 

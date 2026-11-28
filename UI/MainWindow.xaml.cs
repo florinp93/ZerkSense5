@@ -13,14 +13,19 @@ partial class MainWindow : Window
 {
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int value, int size);
 
+    ControllerNav? _nav;
+
     public MainWindow()
     {
         InitializeComponent();
         SourceInitialized += (_, _) => DarkTitleBar(this);
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is MainViewModel vm)
-                ((INotifyCollectionChanged)vm.LogLines).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
+            if (DataContext is not MainViewModel vm) return;
+            ((INotifyCollectionChanged)vm.LogLines).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
+            _nav = new ControllerNav(this, vm, vm.LiveInput);
+            _nav.Used += () => vm.ControllerHints = true;
+            PreviewMouseMove += (_, _) => vm.ControllerHints = false;
         };
         PreviewKeyDown += (_, e) =>
         {
@@ -34,9 +39,10 @@ partial class MainWindow : Window
             e.Handled = vm.OnKeyCaptured(key, Keyboard.Modifiers);
         };
 
-        RadioButton[] tabs = [NavOverview, NavGames, NavFeedback, NavControls, NavLog, NavSettings];
+        RadioButton[] tabs = [NavController, NavGames, NavSettings];
         foreach (var tab in tabs) tab.Checked += (_, _) => MoveIndicator(animate: true);
         TopBar.SizeChanged += (_, _) => MoveIndicator(animate: false);
+        SourceInitialized += (_, _) => FitToScreen();
         Loaded += (_, _) =>
         {
             MoveIndicator(animate: false);
@@ -46,7 +52,7 @@ partial class MainWindow : Window
 
     void MoveIndicator(bool animate)
     {
-        RadioButton[] tabs = [NavOverview, NavGames, NavFeedback, NavControls, NavLog, NavSettings];
+        RadioButton[] tabs = [NavController, NavGames, NavSettings];
         var tab = tabs.FirstOrDefault(t => t.IsChecked == true);
         if (tab == null || !tab.IsVisible || TopBar.ActualWidth == 0) return;
         double x = tab.TransformToAncestor(TopBar).Transform(new Point(0, 0)).X, w = tab.ActualWidth;
@@ -64,12 +70,20 @@ partial class MainWindow : Window
         NavIndicator.BeginAnimation(WidthProperty, new DoubleAnimation(w, dur) { EasingFunction = ease });
     }
 
+    void FitToScreen()
+    {
+        var area = SystemParameters.WorkArea;
+        double chrome = SystemParameters.WindowCaptionHeight + SystemParameters.ResizeFrameHorizontalBorderHeight * 2 + 16;
+        double k = Math.Min(1, Math.Min((area.Width - 24) / Root.Width, (area.Height - chrome) / Root.Height));
+        if (k < 1) Root.LayoutTransform = new ScaleTransform(k, k);
+    }
+
     public static void DarkTitleBar(Window window)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         int dark = 1;
         DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
-        int caption = 0x0E1012;
+        int caption = 0x141211;
         DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));
     }
 }

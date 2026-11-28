@@ -5,9 +5,16 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- DualShock 4 mode: games see a DualShock 4, so games that support PlayStation 4 controllers but not the DualSense show PlayStation button prompts without a mod. The game's rumble plays on the DualSense as HD haptics or classic rumble, the light bar colour it sets shows on the lightbar, and its gyro and touchpad work. Auto picks it for games PCGamingWiki lists with PlayStation but not DualSense support, which used Xbox 360 mode before.
 - Gyro aiming: turn and tilt the controller to aim, as mouse movement or added to the right stick. It can aim always, while a button is held, until a button pauses it, or on a toggle. It uses the controller's own calibration and corrects drift while the controller lies still. Mode and sensitivity can be set per game. Games that PCGamingWiki lists with their own gyro support keep the gyro to themselves: they run in DualSense mode and Zerk Sense 5's gyro aiming stays off, unless the game's profile says otherwise.
 
 ### Changed
+- New interface. Three pages: Controller, Games and Settings. The Controller page shows the DualSense, its battery and charging, and the profile in use as one list: game sees, triggers, haptics, lightbar, gyro, touchpad, buttons, and speaker and microphone. Each opens on its own screen. A game's profile uses the same list, marks what it changes from Default, and has Use Default to undo a change.
+- The window has one fixed size and scales down on smaller screens.
+- Games can be shown as a grid of covers or a list.
+- The app can be used with the controller while its window is focused: L1 and R1 switch pages, the D-pad or left stick moves, Cross selects, Circle goes back, Triangle uses Default and Square switches the games view.
+- The overlay shows what the controller is doing right now: who drives the triggers and how far they're pulled, haptics activity, gyro, lightbar and mic. What the game supports is a single line underneath.
+- Short notices appear at the top of the screen when the cable is plugged in, the battery is full or low, the touchpad mouse switches, and gyro aiming is toggled.
 - The game page and overlay show gyro support as "Native gyro", or "Gyro aiming" when Zerk Sense 5 adds it.
 - Button bindings have a quick add for L3 + R3 to switch the touchpad mouse on and off.
 
