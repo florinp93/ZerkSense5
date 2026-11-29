@@ -27,8 +27,8 @@ sealed class RumbleEngine : IHapticsSource, IDisposable
         mixer.Add(this);
     }
 
-    bool Hd => _cfg.RumbleStyle == 0;
-    double Strength => Math.Clamp(_cfg.RumbleStrength, 0, 200) / 100.0;
+    bool Hd => _cfg.Now.RumbleStyle == 0;
+    double Strength => Math.Clamp(_cfg.Now.RumbleStrength, 0, 200) / 100.0;
 
     public void Set(byte heavy, byte light)
     {

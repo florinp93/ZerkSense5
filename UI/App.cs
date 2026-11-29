@@ -128,9 +128,36 @@ sealed class App : Application
         foreach (var f in features) await Shot("game-" + f, () => { vm.CloseFeature.Execute(null); vm.ScopeIndex = 0; vm.OpenFeature.Execute(f); });
         await Shot("controller-default", () => { vm.CloseFeature.Execute(null); vm.ScopeIndex = 1; });
         foreach (var f in features.Skip(1)) await Shot("default-" + f, () => { vm.CloseFeature.Execute(null); vm.ScopeIndex = 1; vm.OpenFeature.Execute(f); });
+        await Shot("default-buttons-remap", () =>
+        {
+            vm.CloseFeature.Execute(null);
+            vm.OpenFeature.Execute("buttons");
+            vm.AddBinding.Execute(null);
+            vm.EditAction = vm.ActionChoices.First(a => a.Action == BindingAction.PressButton);
+            vm.EditTarget = vm.TargetChoices.First(t => t.Button == PadButton.Square);
+        });
+        await Shot("game-buttons-own", () =>
+        {
+            vm.CancelEdit.Execute(null);
+            vm.CloseFeature.Execute(null);
+            vm.ScopeIndex = 0;
+            vm.OpenFeature.Execute("buttons");
+            vm.ProfileBindings = 1;
+            vm.AddSwapCrossCircle.Execute(null);
+        });
+        await Shot("game-haptics-own", () =>
+        {
+            vm.ProfileBindings = 0;
+            vm.CloseFeature.Execute(null);
+            vm.OpenFeature.Execute("haptics");
+            vm.OwnHapticsTuning = true;
+        });
+        vm.OwnHapticsTuning = false;
+        vm.CloseFeature.Execute(null);
         await Shot("games-grid", () => { vm.PageIndex = 1; vm.GamesView = 0; });
         await Shot("games-list", () => vm.GamesView = 1);
         await Shot("game-page", () => { vm.GamesView = 0; vm.OpenGame.Execute(vm.GameList.Skip(1).FirstOrDefault()); });
+        await Shot("game-cover", () => vm.ToggleCoverPicker.Execute(null));
         await Shot("game-prompt-mod", () =>
         {
             vm.CloseGame.Execute(null);

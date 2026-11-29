@@ -588,8 +588,86 @@ static class Diagnostics
         report[2 + 8] = 0x01 | 0x02;
         pad.Push(report);
         Check(seen != null && (seen[2 + 8] & 0x03) == 0x03, "A pass-through chord leaves the buttons to the game");
+
+        byte[] Idle()
+        {
+            var r = new byte[78];
+            r[0] = 0x31;
+            r[2 + 7] = 0x08;
+            r[2 + 32] = 0x80;
+            r[2 + 36] = 0x80;
+            return r;
+        }
+        ButtonBinding Remap(PadButton from, PadButton to) => new() { Buttons = [from], Action = BindingAction.PressButton, Target = to };
+
+        padCfg.Bindings = [Remap(PadButton.Circle, PadButton.Square)];
+        report = Idle();
+        report[2 + 7] |= 0x40;
+        pad.Push(report);
+        Check(seen != null && (seen[2 + 7] & 0x40) == 0 && (seen[2 + 7] & 0x10) != 0, "Remap: Circle reaches the game as Square");
+        padCfg.Bindings = [Remap(PadButton.Circle, PadButton.Square), Remap(PadButton.Square, PadButton.Circle)];
+        report = Idle();
+        report[2 + 7] |= 0x10;
+        pad.Push(report);
+        Check(seen != null && (seen[2 + 7] & 0x50) == 0x40, "Remap: a swap sends Square as Circle only");
+        report[2 + 7] |= 0x40;
+        pad.Push(report);
+        Check(seen != null && (seen[2 + 7] & 0x50) == 0x50, "Remap: pressing both swapped buttons still sends both");
+        padCfg.Bindings = [Remap(PadButton.R2, PadButton.L2)];
+        report = Idle();
+        report[2 + 5] = 200;
+        report[2 + 8] = 0x08;
+        pad.Push(report);
+        Check(seen != null && seen[2 + 4] == 200 && seen[2 + 5] == 0 && (seen[2 + 8] & 0x0C) == 0x04, $"Remap: R2 to L2 carries the analog pull (L2={seen?[2 + 4]}, R2={seen?[2 + 5]})");
+        padCfg.Bindings = [Remap(PadButton.Cross, PadButton.Up)];
+        report = Idle();
+        report[2 + 7] |= 0x20;
+        pad.Push(report);
+        Check(seen != null && (seen[2 + 7] & 0x0F) == 0 && (seen[2 + 7] & 0x20) == 0, "Remap: Cross can press D-pad up");
+
+        report = Idle();
+        report[2 + 32] = 0x01;
+        report[2 + 33] = 1700 & 0xFF;
+        report[2 + 34] = 1700 >> 8;
+        report[2 + 9] = 0x02;
+        uint zones = Pad.Read(report.AsSpan(2));
+        Check((zones & Pad.Mask([PadButton.TouchRightClick, PadButton.TouchRight, PadButton.Touchpad])) == Pad.Mask([PadButton.TouchRightClick, PadButton.TouchRight, PadButton.Touchpad])
+              && (zones & Pad.Mask([PadButton.TouchLeftClick, PadButton.TouchCenterClick, PadButton.TwoFingerClick])) == 0, "Touchpad: a click on the right third reads as a right-zone click");
+        padCfg.Bindings = [new ButtonBinding { Buttons = [PadButton.TouchRightClick], Action = BindingAction.Nothing }];
+        pad.Push(report);
+        Check(seen != null && (seen[2 + 9] & 0x02) == 0, "Touchpad: a bound zone click is hidden from the game");
+        report[2 + 33] = 200;
+        report[2 + 34] = 0;
+        pad.Push(report);
+        Check(seen != null && (seen[2 + 9] & 0x02) != 0, "Touchpad: clicks in other zones still reach the game");
+        report[2 + 36] = 0x02;
+        Check((Pad.Read(report.AsSpan(2)) & Pad.Mask([PadButton.TwoFingerClick, PadButton.TouchLeftClick])) == Pad.Mask([PadButton.TwoFingerClick]), "Touchpad: a click with two fingers reads as a two-finger click");
+
+        var tap = new TwoFingerTap();
+        var two = Idle();
+        two[2 + 32] = 0x01;
+        two[2 + 36] = 0x02;
+        uint during = tap.Update(two.AsSpan(2));
+        uint after = tap.Update(Idle().AsSpan(2));
+        Check(during == 0 && after == Pad.Mask([PadButton.TwoFingerTap]), "Touchpad: lifting two fingers quickly is a two-finger tap");
+        var tapClick = new TwoFingerTap();
+        two[2 + 9] = 0x02;
+        tapClick.Update(two.AsSpan(2));
+        Check(tapClick.Update(Idle().AsSpan(2)) == 0, "Touchpad: a two-finger click is not also a tap");
         padCfg.Bindings = new();
         mapper.Detach();
+
+        var profCfg = new Config { Bindings = [new ButtonBinding { Buttons = [PadButton.PS], Action = BindingAction.Nothing }], RumbleStrength = 100 };
+        var own = new List<ButtonBinding> { Remap(PadButton.Cross, PadButton.Circle) };
+        profCfg.Now.Profile = new GameProfile { OwnBindings = own, RumbleStrength = 40, AudioHapticsIntensity = 150 };
+        Check(profCfg.Now.Bindings == own && profCfg.Now.RumbleStrength == 40 && profCfg.Now.AudioHapticsIntensity == 150 && profCfg.Now.AudioHapticsCutoff == profCfg.AudioHapticsCutoff,
+            "Game profiles carry their own bindings and haptics tuning");
+        profCfg.Now.Profile = new GameProfile { OwnBindings = own, Bindings = false };
+        Check(profCfg.Now.Bindings.Count == 0 && profCfg.Now.RumbleStrength == 100, "A game with bindings off has none, and falls back to the default tuning");
+        profCfg.Now.Profile = null;
+        Check(profCfg.Now.Bindings == profCfg.Bindings, "Without a game the default bindings apply");
+        var copy = Remap(PadButton.L1, PadButton.R1).Clone();
+        Check(copy.Target == PadButton.R1 && copy.ActionText == "Press R1", "Remap bindings keep their target when copied");
 
         var ahCfg = new Config();
         var ahAudio = new AudioBridge(ahCfg, () => null);

@@ -10,6 +10,9 @@ enum PadButton
     L1, R1, L2, R2, L3, R3,
     Create, Options, PS, Touchpad, Mic,
     FnLeft, FnRight, PaddleLeft, PaddleRight,
+    TouchLeftClick, TouchCenterClick, TouchRightClick,
+    TouchLeft, TouchCenter, TouchRight,
+    TwoFingerTap, TwoFingerClick,
 }
 
 enum BindingAction
@@ -20,6 +23,7 @@ enum BindingAction
     TurnOffController,
     ToggleTouchpadMouse,
     Nothing,
+    PressButton,
 }
 
 sealed class ButtonBinding
@@ -31,6 +35,7 @@ sealed class ButtonBinding
     public bool Shift { get; set; }
     public bool Alt { get; set; }
     public bool PassThrough { get; set; }
+    public PadButton? Target { get; set; }
 
     public ButtonBinding Clone() => new()
     {
@@ -41,6 +46,7 @@ sealed class ButtonBinding
         Shift = Shift,
         Alt = Alt,
         PassThrough = PassThrough,
+        Target = Target,
     };
 
     [JsonIgnore] public string ButtonsText => Buttons.Count == 0 ? "No buttons" : string.Join(" + ", Buttons.Select(Pad.Name));
@@ -59,6 +65,7 @@ sealed class ButtonBinding
         BindingAction.TurnOffController => "Turn off the controller",
         BindingAction.ToggleTouchpadMouse => "Turn touchpad mouse on/off",
         BindingAction.Nothing => "Disable the button",
+        BindingAction.PressButton => Target is { } t ? $"Press {Pad.Name(t)}" : "Pick a button",
         _ => "",
     };
 
@@ -70,6 +77,10 @@ sealed class ButtonBinding
 static class Pad
 {
     public static readonly PadButton[] All = Enum.GetValues<PadButton>();
+    public static readonly PadButton[] Physical = All.Where(b => b < PadButton.TouchLeftClick).ToArray();
+    const int TouchWidth = 1920;
+    const uint ZoneClicks = 1u << (int)PadButton.TouchLeftClick | 1u << (int)PadButton.TouchCenterClick | 1u << (int)PadButton.TouchRightClick
+                            | 1u << (int)PadButton.TwoFingerClick;
 
     public static string Name(PadButton b) => b switch
     {
@@ -82,10 +93,17 @@ static class Pad
         PadButton.PaddleLeft => "Edge left paddle",
         PadButton.PaddleRight => "Edge right paddle",
         PadButton.Touchpad => "Touchpad click",
+        PadButton.TouchLeftClick => "Touchpad left click",
+        PadButton.TouchCenterClick => "Touchpad centre click",
+        PadButton.TouchRightClick => "Touchpad right click",
+        PadButton.TouchLeft => "Touchpad left touch",
+        PadButton.TouchCenter => "Touchpad centre touch",
+        PadButton.TouchRight => "Touchpad right touch",
+        PadButton.TwoFingerTap => "Two-finger tap",
+        PadButton.TwoFingerClick => "Two-finger click",
         _ => b.ToString(),
     };
 
-    // Byte offset in the 63-byte input state (after the 2-byte Bluetooth header) and bit mask.
     static (int offset, byte mask) Bit(PadButton b) => b switch
     {
         PadButton.Square => (7, 0x10),
@@ -123,7 +141,36 @@ static class Pad
         if (hat is 1 or 2 or 3) mask |= 1u << (int)PadButton.Right;
         if (hat is 3 or 4 or 5) mask |= 1u << (int)PadButton.Down;
         if (hat is 5 or 6 or 7) mask |= 1u << (int)PadButton.Left;
+        return mask | Touch(s);
+    }
+
+    static uint Touch(ReadOnlySpan<byte> s)
+    {
+        bool first = (s[32] & 0x80) == 0, second = (s[36] & 0x80) == 0;
+        bool click = (s[9] & 0x02) != 0;
+        if (first && second) return click ? 1u << (int)PadButton.TwoFingerClick : 0;
+        if (!first && !second) return 0;
+        int o = first ? 32 : 36;
+        int x = s[o + 1] | (s[o + 2] & 0x0F) << 8;
+        int zone = x < TouchWidth / 3 ? 0 : x < TouchWidth * 2 / 3 ? 1 : 2;
+        uint mask = 1u << ((int)PadButton.TouchLeft + zone);
+        if (click) mask |= 1u << ((int)PadButton.TouchLeftClick + zone);
         return mask;
+    }
+
+    public static void Press(Span<byte> s, uint mask, byte l2, byte r2)
+    {
+        if (mask == 0) return;
+        foreach (var b in Physical)
+        {
+            if ((mask & (1u << (int)b)) == 0) continue;
+            var (o, m) = Bit(b);
+            if (o >= 0) s[o] |= m;
+            if (b == PadButton.L2) s[4] = l2;
+            if (b == PadButton.R2) s[5] = r2;
+        }
+        const uint dpad = 1u << (int)PadButton.Up | 1u << (int)PadButton.Down | 1u << (int)PadButton.Left | 1u << (int)PadButton.Right;
+        if ((mask & dpad) != 0) SetHat(s, (Read(s) | mask) & dpad);
     }
 
     public static void Clear(Span<byte> s, uint mask)
@@ -137,9 +184,14 @@ static class Pad
             if (b == PadButton.L2) s[4] = 0;
             if (b == PadButton.R2) s[5] = 0;
         }
+        if ((mask & ZoneClicks) != 0) s[9] &= 0xFD;
         const uint dpad = 1u << (int)PadButton.Up | 1u << (int)PadButton.Down | 1u << (int)PadButton.Left | 1u << (int)PadButton.Right;
         if ((mask & dpad) == 0) return;
-        uint held = Read(s) & dpad & ~mask;
+        SetHat(s, Read(s) & dpad & ~mask);
+    }
+
+    static void SetHat(Span<byte> s, uint held)
+    {
         bool up = (held & 1u << (int)PadButton.Up) != 0, down = (held & 1u << (int)PadButton.Down) != 0;
         bool left = (held & 1u << (int)PadButton.Left) != 0, right = (held & 1u << (int)PadButton.Right) != 0;
         int hat = (up, right, down, left) switch
@@ -165,7 +217,6 @@ sealed class InputMapper : IController
     const int TouchWidth = 1920;
     const int TapMs = 180, TapSlop = 40;
     const double ScrollStep = 70;
-    static readonly List<ButtonBinding> NoBindings = new();
 
     readonly Config _cfg;
     readonly Action<IController> _turnOff;
@@ -173,6 +224,7 @@ sealed class InputMapper : IController
     readonly Dictionary<ButtonBinding, ButtonBinding> _active = new(ReferenceEqualityComparer.Instance);
     readonly object _lock = new();
     readonly GyroAim _gyro;
+    readonly TwoFingerTap _tap = new();
     volatile IController? _bt;
     volatile bool _touchToggled;
 
@@ -237,7 +289,7 @@ sealed class InputMapper : IController
             return;
         }
 
-        List<ButtonBinding> bindings = _cfg.Now.BindingsEnabled ? _cfg.Bindings : NoBindings;
+        List<ButtonBinding> bindings = _cfg.Now.Bindings;
         bool pad = TouchpadMouseOn;
         bool gyro = _cfg.Now.GyroMode != GyroMode.Off || _gyro.Engaged;
         lock (_lock)
@@ -255,7 +307,9 @@ sealed class InputMapper : IController
             bool wasEngaged = _gyro.Engaged;
             if (gyro) _gyro.Process(s, held, _bt);
             if (_gyro.Engaged != wasEngaged) Changed?.Invoke();
-            uint consumed = Bindings(bindings, held);
+            held |= _tap.Update(s);
+            byte l2 = s[4], r2 = s[5];
+            var (consumed, pressed, l2Out, r2Out) = Bindings(bindings, held, l2, r2);
 
             if (pad) Touchpad(s);
             else if (_wasPadMouse) StopTouchpad();
@@ -268,13 +322,15 @@ sealed class InputMapper : IController
             }
 
             Pad.Clear(s, consumed);
+            Pad.Press(s, pressed, l2Out, r2Out);
             InputReport?.Invoke(_out, n);
         }
     }
 
-    uint Bindings(List<ButtonBinding> bindings, uint held)
+    (uint consumed, uint pressed, byte l2, byte r2) Bindings(List<ButtonBinding> bindings, uint held, byte l2, byte r2)
     {
-        uint consumed = 0;
+        uint consumed = 0, pressed = 0;
+        byte l2Out = 0, r2Out = 0;
         foreach (var (live, fired) in _active.ToList())
         {
             uint need = Pad.Mask(fired.Buttons);
@@ -295,9 +351,17 @@ sealed class InputMapper : IController
                 _active[b] = fired;
                 Fire(fired, down: true);
             }
-            if (!fired.PassThrough) consumed |= need;
+            if (fired.Action == BindingAction.PressButton && fired.Target is { } target)
+            {
+                consumed |= need;
+                pressed |= 1u << (int)target;
+                byte value = fired.Buttons.Contains(PadButton.L2) ? l2 : fired.Buttons.Contains(PadButton.R2) ? r2 : (byte)255;
+                if (target == PadButton.L2) l2Out = Math.Max(l2Out, value);
+                if (target == PadButton.R2) r2Out = Math.Max(r2Out, value);
+            }
+            else if (!fired.PassThrough) consumed |= need;
         }
-        return consumed;
+        return (consumed, pressed, l2Out, r2Out);
     }
 
     void Fire(ButtonBinding b, bool down)
@@ -442,5 +506,40 @@ sealed class InputMapper : IController
         _active.Clear();
         StopTouchpad();
         _wasPadMouse = false;
+    }
+}
+
+sealed class TwoFingerTap
+{
+    const int TapMs = 220, PulseMs = 90, Slop = 60;
+    long _start, _pulseUntil;
+    bool _down, _moved, _clicked;
+    int _x, _y;
+
+    public uint Update(ReadOnlySpan<byte> s)
+    {
+        long now = Environment.TickCount64;
+        bool two = (s[32] & 0x80) == 0 && (s[36] & 0x80) == 0;
+        bool any = (s[32] & 0x80) == 0 || (s[36] & 0x80) == 0;
+        int x = s[33] | (s[34] & 0x0F) << 8, y = s[34] >> 4 | s[35] << 4;
+        if (two && !_down)
+        {
+            _down = true;
+            _moved = _clicked = false;
+            _start = now;
+            _x = x;
+            _y = y;
+        }
+        if (_down)
+        {
+            if ((s[9] & 0x02) != 0) _clicked = true;
+            if (Math.Abs(x - _x) + Math.Abs(y - _y) > Slop && two) _moved = true;
+            if (!any)
+            {
+                if (!_clicked && !_moved && now - _start <= TapMs) _pulseUntil = now + PulseMs;
+                _down = false;
+            }
+        }
+        return now < _pulseUntil ? 1u << (int)PadButton.TwoFingerTap : 0;
     }
 }

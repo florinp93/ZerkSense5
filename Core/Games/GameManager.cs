@@ -22,6 +22,7 @@ sealed class GameManager : IDisposable
         _bridge = bridge;
         _cfg = bridge.Config;
         Pcgw = new PcgwClient(Path.Combine(dataDir, "pcgw-cache.json"));
+        SteamGridDb = new SteamGridDbClient(_cfg, Path.Combine(dataDir, "steamgriddb-cache.json"));
         _detector = new GameDetector(_cfg, watch: demoLibrary == null);
         _detector.GameStarted += OnStarted;
         _detector.GameStopped += OnStopped;
@@ -40,6 +41,7 @@ sealed class GameManager : IDisposable
     public event Action<GameSession>? GameLaunched;
 
     public PcgwClient Pcgw { get; }
+    public SteamGridDbClient SteamGridDb { get; }
     public GameSession? Current { get; private set; }
     public IReadOnlyList<LibraryGame> Library => _detector.Library;
 

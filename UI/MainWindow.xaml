@@ -515,12 +515,65 @@
                                     <TextBlock Text="{Binding SelectedVerdict}" FontSize="13" TextWrapping="Wrap" Margin="0,14,0,0" />
                                     <WrapPanel Margin="0,12,0,0">
                                         <Button Content="{Binding GameDetailsText}" Style="{StaticResource LinkButton}" Command="{Binding ToggleGameDetails}" Margin="0,0,18,0" />
+                                        <Button Content="Change cover" Style="{StaticResource LinkButton}" Command="{Binding ToggleCoverPicker}" Margin="0,0,18,0" />
                                         <Button Content="Open on PCGamingWiki" Style="{StaticResource LinkButton}" Command="{Binding OpenUrl}" CommandParameter="{Binding SelectedPcgwUrl}" Margin="0,0,18,0"
                                                 Visibility="{Binding HasSelectedPcgw, Converter={StaticResource Visible}}" />
                                         <Button Content="Not a game" Style="{StaticResource LinkButton}" Command="{Binding NotAGame}" Foreground="{StaticResource Subtext}" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Grid>
+
+                            <Border Style="{StaticResource CardBorder}" Margin="0,20,0,0" Visibility="{Binding PickingCover, Converter={StaticResource Visible}}" ui:Motion.Reveal="True">
+                                <StackPanel>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Cover art" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Text="Search SteamGridDB and pick the cover this game shows." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <Button Content="Use automatic" Style="{StaticResource LinkButton}" Command="{Binding AutoCover}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Visibility="{Binding HasCustomCover, Converter={StaticResource Visible}}" />
+                                    </Grid>
+                                    <StackPanel Margin="0,12,0,0" Visibility="{Binding SteamGridDbConfigured, Converter={StaticResource Visible}}">
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBox Text="{Binding CoverQuery, UpdateSourceTrigger=PropertyChanged}">
+                                                <TextBox.InputBindings>
+                                                    <KeyBinding Key="Enter" Command="{Binding SearchCovers}" />
+                                                </TextBox.InputBindings>
+                                            </TextBox>
+                                            <Button Grid.Column="1" Content="Search" Style="{StaticResource AccentButton}" Command="{Binding SearchCovers}" Margin="8,0,0,0" />
+                                        </Grid>
+                                        <ListBox ItemsSource="{Binding CoverGames}" SelectedItem="{Binding CoverGame}" DisplayMemberPath="Label" Margin="0,0,0,10"
+                                                 ItemContainerStyle="{StaticResource ChipItem}" Background="Transparent" BorderThickness="0" Padding="0"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" Visibility="{Binding HasCoverGames, Converter={StaticResource Visible}}">
+                                            <ListBox.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                            </ListBox.ItemsPanel>
+                                        </ListBox>
+                                        <TextBlock Text="Searching…" Style="{StaticResource Hint}" Visibility="{Binding CoverSearching, Converter={StaticResource Visible}}" />
+                                        <TextBlock Text="No covers found. Try a shorter name." Style="{StaticResource Hint}" Visibility="{Binding NoCoverResults, Converter={StaticResource Visible}}" />
+                                        <ItemsControl ItemsSource="{Binding CoverResults}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Style="{StaticResource CoverButton}" Width="96" Margin="0,0,10,12" AutomationProperties.Name="Cover"
+                                                            Command="{Binding DataContext.PickCover, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                                                        <Border Width="96" Height="144" CornerRadius="6" Background="{StaticResource Wash}" ClipToBounds="True">
+                                                            <Image Source="{Binding Image}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,12,0,0" Visibility="{Binding SteamGridDbConfigured, Converter={StaticResource Hidden}}">
+                                        <TextBlock Text="Cover search uses SteamGridDB. Add your free API key in Settings, under Game library." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                        <Button Content="Open Settings" Style="{StaticResource GhostButton}" Command="{Binding OpenCoverSettings}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
 
                             <StackPanel Margin="0,20,0,0" Visibility="{Binding GameDetails, Converter={StaticResource Visible}}" ui:Motion.Reveal="True">
                                 <Border Style="{StaticResource CardBorder}" Visibility="{Binding HasSelectedPcgw, Converter={StaticResource Visible}}">
@@ -816,6 +869,15 @@
                                                 </StackPanel>
                                             </Border>
                                         </Grid>
+                                        <Border Style="{StaticResource Divider}" />
+                                        <Grid Style="{StaticResource Row}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Own rumble and audio haptics tuning" Style="{StaticResource Label}" />
+                                                <TextBlock Text="Starts from your Default settings. Changes here only affect this game." Style="{StaticResource Hint}" />
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding OwnHapticsTuning}" />
+                                        </Grid>
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource CardBorder}" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Visible}}">
@@ -853,7 +915,7 @@
                                         </Grid>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource CardBorder}" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Visible}}">
+                                <Border Style="{StaticResource CardBorder}" Visibility="{Binding ShowHapticsTuning, Converter={StaticResource Visible}}">
                                     <StackPanel>
                                         <TextBlock Text="Games that only rumble" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="Xbox-style rumble, turned into DualSense feedback." Style="{StaticResource Hint}" Margin="0,2,0,4" />
@@ -877,7 +939,7 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
-                            <Border Grid.Column="2" Style="{StaticResource CardBorder}" VerticalAlignment="Top" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Visible}}">
+                            <Border Grid.Column="2" Style="{StaticResource CardBorder}" VerticalAlignment="Top" Visibility="{Binding ShowHapticsTuning, Converter={StaticResource Visible}}">
                                 <StackPanel>
                                     <TextBlock Text="Tune audio haptics" Style="{StaticResource CardTitle}" Margin="0,0,0,4" />
                                     <Grid Style="{StaticResource Row}">
@@ -1199,21 +1261,22 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="Bindings in this game" Style="{StaticResource Label}" />
-                                            <TextBlock Text="Turn them off when a game needs every button to itself." Style="{StaticResource Hint}" />
+                                            <TextBlock Text="Own starts as a copy of your Default bindings and only applies while this game runs." Style="{StaticResource Hint}" />
                                         </StackPanel>
                                         <Border Grid.Column="1" Style="{StaticResource SegmentHost}" Margin="16,0,0,0">
                                             <StackPanel Orientation="Horizontal">
-                                                <RadioButton GroupName="pbn" Style="{StaticResource Segment}" Content="On" IsChecked="{Binding ProfileBindings, Converter={StaticResource Option}, ConverterParameter=0}" />
-                                                <RadioButton GroupName="pbn" Style="{StaticResource Segment}" Content="Off" IsChecked="{Binding ProfileBindings, Converter={StaticResource Option}, ConverterParameter=1}" />
+                                                <RadioButton GroupName="pbn" Style="{StaticResource Segment}" Content="Default" IsChecked="{Binding ProfileBindings, Converter={StaticResource Option}, ConverterParameter=0}" />
+                                                <RadioButton GroupName="pbn" Style="{StaticResource Segment}" Content="Own" IsChecked="{Binding ProfileBindings, Converter={StaticResource Option}, ConverterParameter=1}" />
+                                                <RadioButton GroupName="pbn" Style="{StaticResource Segment}" Content="None" IsChecked="{Binding ProfileBindings, Converter={StaticResource Option}, ConverterParameter=2}" />
                                             </StackPanel>
                                         </Border>
                                     </Grid>
                                 </Border>
-                                <Border Style="{StaticResource CardBorder}" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Visible}}">
+                                <Border Style="{StaticResource CardBorder}" Visibility="{Binding ShowBindingsEditor, Converter={StaticResource Visible}}">
                                     <StackPanel>
                                         <Grid>
                                             <StackPanel>
-                                                <TextBlock Text="Your bindings" Style="{StaticResource CardTitle}" />
+                                                <TextBlock Text="{Binding BindingsTitle}" Style="{StaticResource CardTitle}" />
                                                 <TextBlock Text="Map a button, or several held together, to a key, a click or an action." Style="{StaticResource Hint}" />
                                             </StackPanel>
                                             <Button Content="Add binding" Style="{StaticResource AccentButton}" Command="{Binding AddBinding}" HorizontalAlignment="Right" VerticalAlignment="Top" />
@@ -1221,6 +1284,8 @@
                                         <WrapPanel Margin="0,12,0,0">
                                             <Button Content="PS → key" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddPsToKey}" Margin="0,0,8,8" />
                                             <Button Content="L3 + R3 → touchpad mouse" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddTouchpadToggle}" Margin="0,0,8,8" />
+                                            <Button Content="Swap Circle and Square" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddSwapCircleSquare}" Margin="0,0,8,8" />
+                                            <Button Content="Swap Cross and Circle" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddSwapCrossCircle}" Margin="0,0,8,8" />
                                             <Button Content="Turn-off combo" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddTurnOff}" Margin="0,0,8,8"
                                                     ToolTip="L1 + R1 + L2 + R2 + Create + Options turns the controller off" />
                                         </WrapPanel>
@@ -1251,7 +1316,7 @@
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
-                            <Border Grid.Column="2" Style="{StaticResource CardBorder}" VerticalAlignment="Top" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Visible}}">
+                            <Border Grid.Column="2" Style="{StaticResource CardBorder}" VerticalAlignment="Top" Visibility="{Binding ShowBindingsEditor, Converter={StaticResource Visible}}">
                                 <Grid>
                                     <StackPanel Visibility="{Binding IsEditingBinding, Converter={StaticResource Hidden}}">
                                         <TextBlock Text="Pick a binding to edit, or add a new one." Style="{StaticResource Hint}" FontSize="13" />
@@ -1284,6 +1349,16 @@
                                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                                             </ListBox.ItemsPanel>
                                         </ListBox>
+                                        <StackPanel Visibility="{Binding EditIsButton, Converter={StaticResource Visible}}">
+                                            <TextBlock Text="Press this button instead" Style="{StaticResource Label}" FontSize="13" Margin="0,12,0,8" />
+                                            <ListBox ItemsSource="{Binding TargetChoices}" SelectedItem="{Binding EditTarget}" DisplayMemberPath="Label"
+                                                     ItemContainerStyle="{StaticResource ChipItem}" Background="Transparent" BorderThickness="0" Padding="0"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                                <ListBox.ItemsPanel>
+                                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                </ListBox.ItemsPanel>
+                                            </ListBox>
+                                        </StackPanel>
                                         <Grid Style="{StaticResource Row}" Visibility="{Binding EditIsKey, Converter={StaticResource Visible}}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <StackPanel VerticalAlignment="Center">
@@ -1293,7 +1368,7 @@
                                             <Button Grid.Column="1" Content="{Binding EditKeyText}" Style="{StaticResource GhostButton}" Command="{Binding CaptureKey}" MinWidth="120" Margin="12,0,0,0" />
                                         </Grid>
                                         <TextBlock Text="{Binding EditHint}" Style="{StaticResource Hint}" Margin="0,4,0,0" />
-                                        <Grid Style="{StaticResource Row}">
+                                        <Grid Style="{StaticResource Row}" Visibility="{Binding EditShowsPassThrough, Converter={StaticResource Visible}}">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="Game still sees the buttons" Style="{StaticResource Label}" FontSize="13" />
@@ -1501,6 +1576,23 @@
                                         <TextBlock Text="{Binding HiddenGamesText}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" />
                                         <Button Content="Show them again" Style="{StaticResource LinkButton}" Command="{Binding UnhideGames}" HorizontalAlignment="Right" />
                                     </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Text="Cover art from SteamGridDB" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="Steam games get their covers from Steam. For everything else, covers can come from SteamGridDB with your own free API key. It stays on this PC." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="19"
+                                               Text="1. Sign in to SteamGridDB with your Steam account.&#10;2. Open Preferences, then API, and copy your key. Press Generate if there isn't one yet.&#10;3. Paste it below and press Test." />
+                                    <Button Content="Open SteamGridDB API preferences" Style="{StaticResource LinkButton}" Command="{Binding OpenLink}" CommandParameter="https://www.steamgriddb.com/profile/preferences/api"
+                                            HorizontalAlignment="Left" Margin="0,8,0,0" />
+                                    <Grid Margin="0,14,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="80" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="API key" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center" />
+                                        <PasswordBox x:Name="SteamGridDbKeyBox" Grid.Column="1" VerticalAlignment="Center" />
+                                        <Button Grid.Column="2" Content="Test" Style="{StaticResource AccentButton}" Command="{Binding TestSteamGridDb}" Margin="8,0,0,0" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding SteamGridDbStatus}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>

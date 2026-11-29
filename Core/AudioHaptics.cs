@@ -44,9 +44,9 @@ sealed class AudioHaptics : IHapticsSource
     {
         if (!Enabled) return;
         UpdateFilters();
-        double attack = Coef(3), release = Coef(Math.Clamp(_cfg.AudioHapticsSmoothness, 20, 400));
-        double gate = _cfg.AudioHapticsGate / 100.0 * 0.1;
-        double gain = _cfg.AudioHapticsIntensity / 100.0 * 6;
+        double attack = Coef(3), release = Coef(Math.Clamp(_cfg.Now.AudioHapticsSmoothness, 20, 400));
+        double gate = _cfg.Now.AudioHapticsGate / 100.0 * 0.1;
+        double gain = _cfg.Now.AudioHapticsIntensity / 100.0 * 6;
         int n = frames.Length / 2;
         float level = 0;
         lock (_lock)
@@ -119,7 +119,7 @@ sealed class AudioHaptics : IHapticsSource
 
     void UpdateFilters()
     {
-        float cutoff = Math.Clamp(_cfg.AudioHapticsCutoff, 30, 250);
+        float cutoff = Math.Clamp(_cfg.Now.AudioHapticsCutoff, 30, 250);
         if (cutoff == _cutoff) return;
         _cutoff = cutoff;
         foreach (var b in _lowL.Concat(_lowR)) b.LowPass(cutoff, LoopbackCapture.SampleRate);

@@ -197,11 +197,11 @@ partial class MainViewModel
         {
             case "mode": profile.Mode = ControllerMode.Auto; break;
             case "triggers": profile.CustomTriggers = null; profile.TriggerReduce = null; break;
-            case "haptics": profile.HapticsGain = null; profile.AudioHaptics = null; break;
+            case "haptics": profile.HapticsGain = null; profile.AudioHaptics = null; profile.ClearHapticsTuning(); break;
             case "lightbar": profile.LightbarColor = null; break;
             case "gyro": profile.GyroMode = null; profile.GyroSensitivity = null; break;
             case "touchpad": profile.TouchpadMouse = null; break;
-            case "buttons": profile.Bindings = null; break;
+            case "buttons": profile.Bindings = null; profile.OwnBindings = null; break;
         }
         ProfileChanged();
         TriggerLab?.SelectedGameChanged();
@@ -224,11 +224,11 @@ partial class MainViewModel
     {
         "mode" => p.Mode != ControllerMode.Auto,
         "triggers" => p.CustomTriggers != null || p.TriggerReduce != null,
-        "haptics" => p.HapticsGain != null || p.AudioHaptics != null,
+        "haptics" => p.HapticsGain != null || p.AudioHaptics != null || p.OwnHapticsTuning,
         "lightbar" => p.LightbarColor != null,
         "gyro" => p.GyroMode != null || p.GyroSensitivity != null,
         "touchpad" => p.TouchpadMouse != null,
-        "buttons" => p.Bindings != null,
+        "buttons" => p.Bindings != null || p.OwnBindings != null,
         _ => false,
     };
 
@@ -245,8 +245,7 @@ partial class MainViewModel
             rows.Add(Row("lightbar", "\uEA80", "Lightbar", LightbarSummary(p)));
             rows.Add(Row("gyro", "\uE7AD", "Gyro aiming", GyroSummary(p)));
             rows.Add(Row("touchpad", "\uE7C9", "Touchpad", (p?.TouchpadMouse ?? _cfg.TouchpadMouse) ? "Mouse" : "Game gets it"));
-            rows.Add(Row("buttons", "\uE765", "Buttons", p?.Bindings == false ? "Bindings off"
-                : _cfg.Bindings.Count == 0 ? "No bindings" : _cfg.Bindings.Count == 1 ? "1 binding" : $"{_cfg.Bindings.Count} bindings"));
+            rows.Add(Row("buttons", "\uE765", "Buttons", BindingsSummary(p)));
             rows.Add(Row("audio", "\uE767", "Speaker and microphone", AudioSummary()));
             return rows;
 
@@ -314,6 +313,14 @@ partial class MainViewModel
         return (mode == GyroMode.Stick ? "Right stick · " : "Mouse · ") + how;
     }
 
+    string BindingsSummary(GameProfile? p)
+    {
+        if (p?.Bindings == false) return "Bindings off";
+        var list = p?.OwnBindings ?? _cfg.Bindings;
+        string count = list.Count == 0 ? "No bindings" : list.Count == 1 ? "1 binding" : $"{list.Count} bindings";
+        return p?.OwnBindings != null ? "Own · " + count.ToLowerInvariant() : count;
+    }
+
     string AudioSummary()
     {
         string speaker = _cfg.SpeakerSelect switch { 1 => "Speaker", 2 => "Headphones", 3 => "Haptics only", _ => "Auto output" };
@@ -333,6 +340,9 @@ partial class MainViewModel
 
     void NotifyShell()
     {
+        foreach (var p in TuningProperties) Notify(p);
+        RebuildBindings();
+        Notify(nameof(ProfileBindings));
         foreach (var p in new[]
                  {
                      nameof(PageIndex), nameof(OnController), nameof(OnGames), nameof(OnSettings), nameof(EditingDefault), nameof(EditingGame),

@@ -38,6 +38,8 @@ static class GameArt
     public static Task<ImageSource?> CoverAsync(int? steamAppId, string? pcgwUrl) =>
         Cache.GetOrAdd($"cover:{steamAppId}:{pcgwUrl}", _ => LoadBestCoverAsync(steamAppId, pcgwUrl));
 
+    public static Task<ImageSource?> UrlAsync(string url) => Cache.GetOrAdd("url:" + url, _ => LoadCoverAsync(url));
+
     static async Task<ImageSource?> LoadBestCoverAsync(int? steamAppId, string? pcgwUrl)
     {
         if (steamAppId is int id)

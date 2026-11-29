@@ -270,7 +270,7 @@ sealed class OverlayModel
         string supports = "";
         if (mode == ControllerMode.DualShock4)
         {
-            string rumble = cfg.RumbleStyle == 0 ? "HD haptics" : "classic rumble";
+            string rumble = cfg.Now.RumbleStyle == 0 ? "HD haptics" : "classic rumble";
             supports = $"DualShock 4 mode: PlayStation prompts, rumble as {rumble}, and the game's light bar colour" + (p?.Motion == Games.Support.Yes ? ", plus its gyro." : ".");
         }
         else if (p != null && mode == ControllerMode.DualSense)
@@ -285,7 +285,7 @@ sealed class OverlayModel
         }
         else if (mode == ControllerMode.Xbox360)
         {
-            supports = "Xbox controller mode: rumble plays as " + (cfg.RumbleStyle == 0 ? "HD haptics" : "classic rumble") + ", player number on the touchpad LEDs.";
+            supports = "Xbox controller mode: rumble plays as " + (cfg.Now.RumbleStyle == 0 ? "HD haptics" : "classic rumble") + ", player number on the touchpad LEDs.";
         }
 
         return new OverlayModel
@@ -309,8 +309,8 @@ sealed class OverlayModel
 
     static int Changes(GameProfile p) =>
         (p.Mode != ControllerMode.Auto ? 1 : 0) + (p.CustomTriggers != null || p.TriggerReduce != null ? 1 : 0)
-        + (p.HapticsGain != null || p.AudioHaptics != null ? 1 : 0) + (p.LightbarColor != null ? 1 : 0)
-        + (p.GyroMode != null || p.GyroSensitivity != null ? 1 : 0) + (p.TouchpadMouse != null ? 1 : 0) + (p.Bindings != null ? 1 : 0);
+        + (p.HapticsGain != null || p.AudioHaptics != null || p.OwnHapticsTuning ? 1 : 0) + (p.LightbarColor != null ? 1 : 0)
+        + (p.GyroMode != null || p.GyroSensitivity != null ? 1 : 0) + (p.TouchpadMouse != null ? 1 : 0) + (p.Bindings != null || p.OwnBindings != null ? 1 : 0);
 
     static string Join(List<string> items) => items.Count == 1 ? items[0] : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1];
 }

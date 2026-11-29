@@ -31,31 +31,83 @@ partial class MainViewModel
 
     public double AudioHapticsIntensity
     {
-        get => _cfg.AudioHapticsIntensity;
-        set { _cfg.AudioHapticsIntensity = (int)value; Saved(); Notify(nameof(AudioHapticsIntensityText)); }
+        get => TuningProfile?.AudioHapticsIntensity ?? _cfg.AudioHapticsIntensity;
+        set
+        {
+            if (TuningProfile is { } p)
+            {
+                p.AudioHapticsIntensity = (int)value;
+                ProfileChanged();
+            }
+            else
+            {
+                _cfg.AudioHapticsIntensity = (int)value;
+                Saved();
+            }
+            Notify(nameof(AudioHapticsIntensityText));
+        }
     }
-    public string AudioHapticsIntensityText => $"{_cfg.AudioHapticsIntensity}%";
+    public string AudioHapticsIntensityText => $"{(int)AudioHapticsIntensity}%";
 
     public double AudioHapticsCutoff
     {
-        get => _cfg.AudioHapticsCutoff;
-        set { _cfg.AudioHapticsCutoff = (int)value; Saved(); Notify(nameof(AudioHapticsCutoffText)); }
+        get => TuningProfile?.AudioHapticsCutoff ?? _cfg.AudioHapticsCutoff;
+        set
+        {
+            if (TuningProfile is { } p)
+            {
+                p.AudioHapticsCutoff = (int)value;
+                ProfileChanged();
+            }
+            else
+            {
+                _cfg.AudioHapticsCutoff = (int)value;
+                Saved();
+            }
+            Notify(nameof(AudioHapticsCutoffText));
+        }
     }
-    public string AudioHapticsCutoffText => $"{_cfg.AudioHapticsCutoff} Hz";
+    public string AudioHapticsCutoffText => $"{(int)AudioHapticsCutoff} Hz";
 
     public double AudioHapticsGate
     {
-        get => _cfg.AudioHapticsGate;
-        set { _cfg.AudioHapticsGate = (int)value; Saved(); Notify(nameof(AudioHapticsGateText)); }
+        get => TuningProfile?.AudioHapticsGate ?? _cfg.AudioHapticsGate;
+        set
+        {
+            if (TuningProfile is { } p)
+            {
+                p.AudioHapticsGate = (int)value;
+                ProfileChanged();
+            }
+            else
+            {
+                _cfg.AudioHapticsGate = (int)value;
+                Saved();
+            }
+            Notify(nameof(AudioHapticsGateText));
+        }
     }
-    public string AudioHapticsGateText => $"{_cfg.AudioHapticsGate}%";
+    public string AudioHapticsGateText => $"{(int)AudioHapticsGate}%";
 
     public double AudioHapticsSmoothness
     {
-        get => _cfg.AudioHapticsSmoothness;
-        set { _cfg.AudioHapticsSmoothness = (int)value; Saved(); Notify(nameof(AudioHapticsSmoothnessText)); }
+        get => TuningProfile?.AudioHapticsSmoothness ?? _cfg.AudioHapticsSmoothness;
+        set
+        {
+            if (TuningProfile is { } p)
+            {
+                p.AudioHapticsSmoothness = (int)value;
+                ProfileChanged();
+            }
+            else
+            {
+                _cfg.AudioHapticsSmoothness = (int)value;
+                Saved();
+            }
+            Notify(nameof(AudioHapticsSmoothnessText));
+        }
     }
-    public string AudioHapticsSmoothnessText => $"{_cfg.AudioHapticsSmoothness} ms";
+    public string AudioHapticsSmoothnessText => $"{(int)AudioHapticsSmoothness} ms";
 
     public double AudioLevel => _service.AudioHaptics.Enabled ? Math.Min(1, _service.AudioHaptics.Level) * 240 : 0;
 
@@ -95,6 +147,29 @@ partial class MainViewModel
         ZerkSense5.LightingMode.AudioReactive => "Flashes the colour below with the game's bass. Uses the audio haptics capture, so it works while that is live.",
         _ => "A single colour.",
     };
+
+    Games.GameProfile? TuningProfile => EditingGame && SelectedProfile is { OwnHapticsTuning: true } p ? p : null;
+
+    public bool OwnHapticsTuning
+    {
+        get => TuningProfile != null;
+        set
+        {
+            if (EditProfile is not { } profile) return;
+            if (value) profile.CopyHapticsTuning(_cfg);
+            else profile.ClearHapticsTuning();
+            ProfileChanged();
+        }
+    }
+
+    public bool ShowHapticsTuning => EditingDefault || OwnHapticsTuning;
+
+    static readonly string[] TuningProperties =
+    [
+        nameof(OwnHapticsTuning), nameof(ShowHapticsTuning), nameof(RumbleStyle), nameof(RumbleStrength), nameof(RumbleStrengthText),
+        nameof(AudioHapticsIntensity), nameof(AudioHapticsIntensityText), nameof(AudioHapticsCutoff), nameof(AudioHapticsCutoffText),
+        nameof(AudioHapticsGate), nameof(AudioHapticsGateText), nameof(AudioHapticsSmoothness), nameof(AudioHapticsSmoothnessText),
+    ];
 
     public int ProfileAudioHaptics
     {

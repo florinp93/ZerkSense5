@@ -25,6 +25,8 @@ partial class MainWindow : Window
             ((INotifyCollectionChanged)vm.LogLines).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
             _nav = new ControllerNav(this, vm, vm.LiveInput);
             _nav.Used += () => vm.ControllerHints = true;
+            SteamGridDbKeyBox.Password = vm.SteamGridDbKey;
+            SteamGridDbKeyBox.PasswordChanged += (_, _) => vm.SteamGridDbKey = SteamGridDbKeyBox.Password;
             PreviewMouseMove += (_, _) => vm.ControllerHints = false;
         };
         PreviewKeyDown += (_, e) =>

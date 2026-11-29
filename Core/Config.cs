@@ -69,6 +69,7 @@ sealed class Config
     public List<string> GameFolders { get; set; } = new();
     public bool ShowInstalledGames { get; set; } = true;
     public int GamesView { get; set; }
+    public string SteamGridDbKey { get; set; } = "";
 
     public bool StartMinimized { get; set; }
     public bool SkipSetupPrompt { get; set; }
@@ -114,6 +115,7 @@ sealed class Config
 
     void Validate()
     {
+        SteamGridDbKey = SteamGridDbKey?.Trim() ?? "";
         if (float.IsNaN(HapticsGain) || HapticsGain < 1.0f || HapticsGain > 2.0f) HapticsGain = 1.0f;
         if (SpeakerSelect is < 0 or > 3) SpeakerSelect = 0;
         if (MicSelect is < 0 or > 3) MicSelect = 0;
@@ -137,6 +139,11 @@ sealed class Config
         TouchpadSpeed = Math.Clamp(TouchpadSpeed, 1, 10);
         Bindings = (Bindings ?? new()).Where(b => b != null).ToList();
         foreach (var b in Bindings) b.Buttons = (b.Buttons ?? new()).Where(x => Enum.IsDefined(x)).Distinct().ToList();
+        foreach (var p in (Games ?? new()).Values.Where(p => p?.OwnBindings != null))
+        {
+            p.OwnBindings = p.OwnBindings!.Where(b => b != null).ToList();
+            foreach (var b in p.OwnBindings) b.Buttons = (b.Buttons ?? new()).Where(x => Enum.IsDefined(x)).Distinct().ToList();
+        }
         if (!Enum.IsDefined(GyroMode)) GyroMode = GyroMode.Off;
         if (!Enum.IsDefined(GyroActivation)) GyroActivation = GyroActivation.HoldToAim;
         if (!Enum.IsDefined(GyroButton)) GyroButton = PadButton.L2;

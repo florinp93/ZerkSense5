@@ -29,10 +29,35 @@ sealed class GameProfile
     public int? TriggerReduce { get; set; }
     public byte[]? LightbarColor { get; set; }
     public bool? AudioHaptics { get; set; }
+    public int? RumbleStyle { get; set; }
+    public int? RumbleStrength { get; set; }
+    public int? AudioHapticsIntensity { get; set; }
+    public int? AudioHapticsCutoff { get; set; }
+    public int? AudioHapticsGate { get; set; }
+    public int? AudioHapticsSmoothness { get; set; }
     public bool? TouchpadMouse { get; set; }
     public bool? Bindings { get; set; }
     public GyroMode? GyroMode { get; set; }
     public int? GyroSensitivity { get; set; }
+    public List<ButtonBinding>? OwnBindings { get; set; }
+    public string? CoverUrl { get; set; }
+
+    [JsonIgnore]
+    public bool OwnHapticsTuning => RumbleStyle != null || RumbleStrength != null || AudioHapticsIntensity != null
+        || AudioHapticsCutoff != null || AudioHapticsGate != null || AudioHapticsSmoothness != null;
+
+    public void CopyHapticsTuning(Config cfg)
+    {
+        RumbleStyle = cfg.RumbleStyle;
+        RumbleStrength = cfg.RumbleStrength;
+        AudioHapticsIntensity = cfg.AudioHapticsIntensity;
+        AudioHapticsCutoff = cfg.AudioHapticsCutoff;
+        AudioHapticsGate = cfg.AudioHapticsGate;
+        AudioHapticsSmoothness = cfg.AudioHapticsSmoothness;
+    }
+
+    public void ClearHapticsTuning() =>
+        RumbleStyle = RumbleStrength = AudioHapticsIntensity = AudioHapticsCutoff = AudioHapticsGate = AudioHapticsSmoothness = null;
 
     public bool? CustomTriggers { get; set; }
     public TriggerEffect? TriggerL { get; set; }
@@ -76,13 +101,21 @@ sealed record Verdict(ControllerMode Recommended, string Summary, bool FromPcgw)
 
 sealed class ActiveSettings(Config cfg)
 {
+    static readonly List<ButtonBinding> NoBindings = new();
+
     [JsonIgnore] public GameProfile? Profile { get; set; }
 
     public float HapticsGain => Profile?.HapticsGain ?? cfg.HapticsGain;
     public int TriggerReduce => Profile?.TriggerReduce ?? cfg.TriggerReduce;
     public byte[] LightbarColor => Profile?.LightbarColor ?? cfg.LightbarColor;
     public bool TouchpadMouse => Profile?.TouchpadMouse ?? cfg.TouchpadMouse;
-    public bool BindingsEnabled => Profile?.Bindings ?? true;
+    public List<ButtonBinding> Bindings => Profile?.Bindings == false ? NoBindings : Profile?.OwnBindings ?? cfg.Bindings;
+    public int RumbleStyle => Profile?.RumbleStyle ?? cfg.RumbleStyle;
+    public int RumbleStrength => Profile?.RumbleStrength ?? cfg.RumbleStrength;
+    public int AudioHapticsIntensity => Profile?.AudioHapticsIntensity ?? cfg.AudioHapticsIntensity;
+    public int AudioHapticsCutoff => Profile?.AudioHapticsCutoff ?? cfg.AudioHapticsCutoff;
+    public int AudioHapticsGate => Profile?.AudioHapticsGate ?? cfg.AudioHapticsGate;
+    public int AudioHapticsSmoothness => Profile?.AudioHapticsSmoothness ?? cfg.AudioHapticsSmoothness;
     public bool NativeGyro { get; set; }
     public GyroMode GyroMode => Profile?.GyroMode ?? (NativeGyro ? GyroMode.Off : cfg.GyroMode);
     public int GyroSensitivity => Math.Clamp(Profile?.GyroSensitivity ?? cfg.GyroSensitivity, 1, 50);

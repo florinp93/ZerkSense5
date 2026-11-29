@@ -213,7 +213,7 @@ partial class MainViewModel
     {
         var lib = _games.Library.FirstOrDefault(g => g.Key == item.Key);
         string? exe = item.Exe ?? (lib == null ? null : await Task.Run(() => GameLibrary.GuessExe(lib)));
-        if (item.SteamAppId is int appId) item.Cover = await GameArt.CoverAsync(appId, null);
+        item.Cover = await CoverForAsync(item.Key, item.Name, item.SteamAppId, null);
         item.Icon = await GameArt.IconAsync(exe) ?? item.Cover;
         if (item.Key == _selected?.Key) Notify(nameof(SelectedIcon));
     }
@@ -225,6 +225,8 @@ partial class MainViewModel
         _selectedCover = null;
         _matching = false;
         MatchResults.Clear();
+        PickingCover = false;
+        CoverResults.Clear();
         RefreshGames();
         if (item != null) _ = LoadSelectedAsync(refresh: false);
     }
@@ -256,10 +258,11 @@ partial class MainViewModel
 
     async Task LoadCoverAsync()
     {
-        var key = _selected?.Key;
-        var appId = _selected?.SteamAppId ?? _games.Library.FirstOrDefault(g => g.Key == key)?.SteamAppId;
-        var cover = await GameArt.CoverAsync(appId, _selectedPcgw?.CoverUrl);
-        if (_selected?.Key != key) return;
+        if (_selected is not { } item) return;
+        var appId = item.SteamAppId ?? _games.Library.FirstOrDefault(g => g.Key == item.Key)?.SteamAppId;
+        var cover = await CoverForAsync(item.Key, item.Name, appId, _selectedPcgw?.CoverUrl);
+        if (_selected?.Key != item.Key) return;
+        if (cover != null && item.Cover == null) item.Cover = cover;
         _selectedCover = cover;
         Notify(nameof(SelectedCover));
         Notify(nameof(HasCover));

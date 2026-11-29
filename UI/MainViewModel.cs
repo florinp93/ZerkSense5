@@ -229,16 +229,41 @@ sealed partial class MainViewModel : INotifyPropertyChanged
 
     public int RumbleStyle
     {
-        get => _cfg.RumbleStyle;
-        set { _cfg.RumbleStyle = value; Saved(); }
+        get => TuningProfile?.RumbleStyle ?? _cfg.RumbleStyle;
+        set
+        {
+            if (TuningProfile is { } p)
+            {
+                p.RumbleStyle = value;
+                ProfileChanged();
+            }
+            else
+            {
+                _cfg.RumbleStyle = value;
+                Saved();
+            }
+        }
     }
 
     public double RumbleStrength
     {
-        get => _cfg.RumbleStrength;
-        set { _cfg.RumbleStrength = (int)value; Saved(); Notify(nameof(RumbleStrengthText)); }
+        get => TuningProfile?.RumbleStrength ?? _cfg.RumbleStrength;
+        set
+        {
+            if (TuningProfile is { } p)
+            {
+                p.RumbleStrength = (int)value;
+                ProfileChanged();
+            }
+            else
+            {
+                _cfg.RumbleStrength = (int)value;
+                Saved();
+            }
+            Notify(nameof(RumbleStrengthText));
+        }
     }
-    public string RumbleStrengthText => $"{_cfg.RumbleStrength}%";
+    public string RumbleStrengthText => $"{(int)RumbleStrength}%";
 
     public ICommand TestRumble => _testRumble ??= new Relay(_ => _service.TestRumble());
     ICommand? _testRumble;

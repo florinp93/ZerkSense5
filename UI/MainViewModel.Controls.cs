@@ -23,9 +23,12 @@ partial class MainViewModel
         new(BindingAction.WheelUp, "Scroll up"),
         new(BindingAction.WheelDown, "Scroll down"),
         new(BindingAction.ToggleTouchpadMouse, "Touchpad mouse on/off"),
+        new(BindingAction.PressButton, "Another button"),
         new(BindingAction.TurnOffController, "Turn off controller"),
         new(BindingAction.Nothing, "Disable button"),
     ];
+
+    public IReadOnlyList<TargetChoice> TargetChoices { get; } = Pad.Physical.Select(b => new TargetChoice(b, Pad.Name(b))).ToList();
 
     ButtonBinding? _editing;
     ButtonBinding? _editingOriginal;
@@ -41,24 +44,38 @@ partial class MainViewModel
         RebuildBindings();
     }
 
+    Games.GameProfile? OwnBindingsProfile => EditingGame && SelectedProfile is { OwnBindings: not null } p ? p : null;
+    List<ButtonBinding> EditedBindings => OwnBindingsProfile?.OwnBindings ?? _cfg.Bindings;
+
     void RebuildBindings()
     {
         BindingRows.Clear();
-        foreach (var b in _cfg.Bindings) BindingRows.Add(new BindingRow(b));
+        foreach (var b in EditedBindings) BindingRows.Add(new BindingRow(b));
         Notify(nameof(HasBindings));
         Notify(nameof(NoBindings));
+        Notify(nameof(BindingsTitle));
+        Notify(nameof(ShowBindingsEditor));
     }
 
     void SetBindings(List<ButtonBinding> list)
     {
-        // The mapper reads the list from the Bluetooth thread, so it is replaced, never changed in place.
-        _cfg.Bindings = list;
-        _cfg.Save();
+        if (OwnBindingsProfile is { } profile)
+        {
+            profile.OwnBindings = list;
+            ProfileChanged();
+        }
+        else
+        {
+            _cfg.Bindings = list;
+            _cfg.Save();
+        }
         RebuildBindings();
     }
 
-    public bool HasBindings => _cfg.Bindings.Count > 0;
-    public bool NoBindings => _cfg.Bindings.Count == 0;
+    public bool HasBindings => EditedBindings.Count > 0;
+    public bool NoBindings => EditedBindings.Count == 0;
+    public string BindingsTitle => OwnBindingsProfile != null ? "This game's bindings" : "Your bindings";
+    public bool ShowBindingsEditor => EditingDefault || SelectedProfile is { OwnBindings: not null, Bindings: not false };
 
     public bool TouchpadMouse
     {
@@ -112,6 +129,19 @@ partial class MainViewModel
     }
 
     public bool EditIsKey => _editing?.Action == BindingAction.Key;
+    public bool EditIsButton => _editing?.Action == BindingAction.PressButton;
+    public bool EditShowsPassThrough => _editing != null && _editing.Action != BindingAction.PressButton;
+
+    public TargetChoice? EditTarget
+    {
+        get => _editing?.Target is { } t ? TargetChoices.FirstOrDefault(c => c.Button == t) : null;
+        set
+        {
+            if (_editing == null || value == null) return;
+            _editing.Target = value.Button;
+            NotifyEditor();
+        }
+    }
     public string EditKeyText => _capturingKey ? "Press a key…" : _editing is { Key: not 0 } e ? e.KeyText : "Pick a key";
     public bool EditPassThrough
     {
@@ -121,13 +151,15 @@ partial class MainViewModel
     public bool CapturingKey => _capturingKey;
     public bool Recording => _recordTimer != null;
     public string RecordText => Recording ? "Press the buttons now…" : "Record from controller";
-    public bool CanSaveBinding => _editing is { Buttons.Count: > 0 } e && (e.Action != BindingAction.Key || e.Key != 0);
+    public bool CanSaveBinding => _editing is { Buttons.Count: > 0 } e && (e.Action != BindingAction.Key || e.Key != 0)
+        && (e.Action != BindingAction.PressButton || e.Target != null);
     public string EditHint => _editing?.Action switch
     {
         BindingAction.Key => "The key is held for as long as the buttons are, so it works for push-to-talk.",
         BindingAction.TurnOffController => "Drops the Bluetooth link, which turns the DualSense off. Press PS to turn it back on.",
         BindingAction.ToggleTouchpadMouse => "Switches the touchpad between mouse and controller touchpad.",
         BindingAction.Nothing => "The game never sees these buttons.",
+        BindingAction.PressButton => "The game sees this button instead. A swap needs one binding each way.",
         _ => "",
     };
 
@@ -137,7 +169,7 @@ partial class MainViewModel
                  {
                      nameof(IsEditingBinding), nameof(EditTitle), nameof(EditButtonsText), nameof(EditAction), nameof(EditIsKey),
                      nameof(EditKeyText), nameof(EditPassThrough), nameof(CapturingKey), nameof(Recording), nameof(RecordText),
-                     nameof(CanSaveBinding), nameof(EditHint),
+                     nameof(CanSaveBinding), nameof(EditHint), nameof(EditIsButton), nameof(EditShowsPassThrough), nameof(EditTarget),
                  })
             Notify(p);
     }
@@ -184,6 +216,23 @@ partial class MainViewModel
         BeginEdit(null, new ButtonBinding { Buttons = [PadButton.L3, PadButton.R3], Action = BindingAction.ToggleTouchpadMouse }));
     ICommand? _addTouchpadToggle;
 
+    public ICommand AddSwapCircleSquare => _addSwapCircleSquare ??= new Relay(_ => AddSwap(PadButton.Circle, PadButton.Square));
+    ICommand? _addSwapCircleSquare;
+
+    public ICommand AddSwapCrossCircle => _addSwapCrossCircle ??= new Relay(_ => AddSwap(PadButton.Cross, PadButton.Circle));
+    ICommand? _addSwapCrossCircle;
+
+    void AddSwap(PadButton a, PadButton b)
+    {
+        var list = new List<ButtonBinding>(EditedBindings)
+        {
+            new() { Buttons = [a], Action = BindingAction.PressButton, Target = b },
+            new() { Buttons = [b], Action = BindingAction.PressButton, Target = a },
+        };
+        Log.Info($"Swapped {Pad.Name(a)} and {Pad.Name(b)}");
+        SetBindings(list);
+    }
+
     public ICommand AddTurnOff => _addTurnOff ??= new Relay(_ =>
         BeginEdit(null, new ButtonBinding { Buttons = [.. TurnOffChord], Action = BindingAction.TurnOffController, PassThrough = true }));
     ICommand? _addTurnOff;
@@ -197,7 +246,7 @@ partial class MainViewModel
     public ICommand DeleteBinding => _deleteBinding ??= new Relay(p =>
     {
         if (p is not BindingRow row) return;
-        SetBindings(_cfg.Bindings.Where(b => b != row.Binding).ToList());
+        SetBindings(EditedBindings.Where(b => b != row.Binding).ToList());
         if (_editingOriginal == row.Binding) CancelEdit.Execute(null);
     });
     ICommand? _deleteBinding;
@@ -205,7 +254,7 @@ partial class MainViewModel
     public ICommand SaveBinding => _saveBinding ??= new Relay(_ =>
     {
         if (_editing == null || !CanSaveBinding) return;
-        var list = new List<ButtonBinding>(_cfg.Bindings);
+        var list = new List<ButtonBinding>(EditedBindings);
         int i = _editingOriginal == null ? -1 : list.IndexOf(_editingOriginal);
         if (i >= 0) list[i] = _editing;
         else list.Add(_editing);
@@ -279,6 +328,9 @@ partial class MainViewModel
         _recorded |= held;
         if (_recorded != 0 && held == 0)
         {
+            const uint zoneClicks = 1u << (int)PadButton.TouchLeftClick | 1u << (int)PadButton.TouchCenterClick | 1u << (int)PadButton.TouchRightClick | 1u << (int)PadButton.TwoFingerClick;
+            const uint zoneTouches = 1u << (int)PadButton.TouchLeft | 1u << (int)PadButton.TouchCenter | 1u << (int)PadButton.TouchRight;
+            if ((_recorded & zoneClicks) != 0) _recorded &= ~(zoneTouches | 1u << (int)PadButton.Touchpad);
             _editing.Buttons = Pad.All.Where(b => (_recorded & 1u << (int)b) != 0).ToList();
             StopRecording();
             LoadChips();
@@ -306,11 +358,14 @@ partial class MainViewModel
 
     public int ProfileBindings
     {
-        get => SelectedProfile?.Bindings == false ? 1 : 0;
+        get => SelectedProfile switch { { Bindings: false } => 2, { OwnBindings: not null } => 1, _ => 0 };
         set
         {
             if (EditProfile is not { } profile) return;
-            profile.Bindings = value == 1 ? false : null;
+            profile.Bindings = value == 2 ? false : null;
+            if (value == 0) profile.OwnBindings = null;
+            if (value == 1) profile.OwnBindings ??= _cfg.Bindings.Select(b => b.Clone()).ToList();
+            CancelEdit.Execute(null);
             ProfileChanged();
         }
     }
@@ -332,6 +387,8 @@ sealed class BindingRow(ButtonBinding binding)
 }
 
 sealed record ActionChoice(BindingAction Action, string Label);
+
+sealed record TargetChoice(PadButton Button, string Label);
 
 sealed class ButtonChip(PadButton button) : INotifyPropertyChanged
 {
