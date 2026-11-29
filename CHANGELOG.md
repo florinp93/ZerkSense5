@@ -2,7 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.9.0-alpha.1] - 2026-11-29
+## [0.10.0-alpha.1] - 2026-11-29
+
+### Added
+- Button remapping: a binding can press another controller button instead, and the game only sees the new one. R2 and L2 keep their analog pull when mapped to each other, and buttons can be mapped to the D-pad. Quick adds swap Circle and Square or Cross and Circle.
+- Touchpad zones and gestures as inputs for bindings: left, centre and right click, left, centre and right touch, two-finger tap and two-finger click. A bound zone click is hidden from the game; clicks in other zones still reach it.
+- Per-game bindings: a game's Buttons setting is Default, Own or None. Own starts as a copy of the Default bindings and only applies while that game runs.
+- Per-game haptics tuning: a game can have its own rumble style and strength and its own audio haptics intensity, bass cut-off, noise gate and smoothness.
+- Cover art from SteamGridDB for games without a Steam cover, using your own free API key from Settings, Game library. Change cover on a game's page searches SteamGridDB and lets you pick a cover; Use automatic goes back.
+
 
 ### Added
 - DualShock 4 mode: games see a DualShock 4, so games that support PlayStation 4 controllers but not the DualSense show PlayStation button prompts without a mod. The game's rumble plays on the DualSense as HD haptics or classic rumble, the light bar colour it sets shows on the lightbar, and its gyro and touchpad work. Auto picks it for games PCGamingWiki lists with PlayStation but not DualSense support, which used Xbox 360 mode before.
