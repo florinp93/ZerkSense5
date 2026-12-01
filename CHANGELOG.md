@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.0-alpha.2] - 2026-12-01
 
 ### Added
 - Performance overlay: GPU usage (the busiest part of the graphics card, as Task Manager shows it) and video memory in use out of the card's total. Both work with any GPU.
@@ -128,6 +128,7 @@ First public pre-release.
 - A DualSense Edge is presented as a regular DualSense.
 - Covers are shown for Steam games only.
 
+[0.11.0-alpha.2]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.11.0-alpha.2
 [0.11.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.11.0-alpha.1
 [0.9.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.9.0-alpha.1
 [0.8.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.8.0-alpha.1
