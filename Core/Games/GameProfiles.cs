@@ -41,6 +41,7 @@ sealed class GameProfile
     public int? GyroSensitivity { get; set; }
     public List<ButtonBinding>? OwnBindings { get; set; }
     public string? CoverUrl { get; set; }
+    public string? WideUrl { get; set; }
 
     [JsonIgnore]
     public bool OwnHapticsTuning => RumbleStyle != null || RumbleStrength != null || AudioHapticsIntensity != null

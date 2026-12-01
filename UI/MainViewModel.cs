@@ -20,7 +20,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public ObservableCollection<LogLine> LogLines { get; } = new();
 
-    public MainViewModel(BridgeService service, Games.GameManager games, Action showOverlay)
+    public MainViewModel(BridgeService service, Games.GameManager games, Action showOverlay, PerfOverlayController perf)
     {
         _service = service;
         _games = games;
@@ -55,6 +55,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         InitLibrary();
         InitUpdates();
         InitControls();
+        InitPerf(perf);
         Refresh();
     }
 

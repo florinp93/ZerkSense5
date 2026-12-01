@@ -24,6 +24,7 @@ enum BindingAction
     ToggleTouchpadMouse,
     Nothing,
     PressButton,
+    TogglePerfOverlay,
 }
 
 sealed class ButtonBinding
@@ -66,6 +67,7 @@ sealed class ButtonBinding
         BindingAction.ToggleTouchpadMouse => "Turn touchpad mouse on/off",
         BindingAction.Nothing => "Disable the button",
         BindingAction.PressButton => Target is { } t ? $"Press {Pad.Name(t)}" : "Pick a button",
+        BindingAction.TogglePerfOverlay => "Show or hide the performance overlay",
         _ => "",
     };
 
@@ -247,6 +249,7 @@ sealed class InputMapper : IController
 
     public event Action<byte[], int>? InputReport;
     public event Action? Changed;
+    public event Action? PerfOverlayToggled;
 
     public bool TouchpadMouseOn => _cfg.Now.TouchpadMouse ^ _touchToggled;
 
@@ -398,6 +401,9 @@ sealed class InputMapper : IController
                 break;
             case BindingAction.TurnOffController when down:
                 ThreadPool.QueueUserWorkItem(_ => _turnOff(this));
+                break;
+            case BindingAction.TogglePerfOverlay when down:
+                PerfOverlayToggled?.Invoke();
                 break;
         }
     }

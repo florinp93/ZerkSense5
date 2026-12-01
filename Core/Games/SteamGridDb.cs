@@ -17,6 +17,8 @@ sealed class SteamGridDbClient
 {
     const string Api = "https://www.steamgriddb.com/api/v2/";
     const string Filters = "dimensions=600x900,342x482,660x930&types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false";
+    const string WideFilters = "dimensions=920x430,460x215&types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false";
+    const string WideKey = "wide|";
     const string NoCover = "";
     static readonly TimeSpan Spacing = TimeSpan.FromMilliseconds(250);
 
@@ -78,12 +80,12 @@ sealed class SteamGridDbClient
         }
     }
 
-    public async Task<IReadOnlyList<GridCover>> CoversAsync(int gameId)
+    public async Task<IReadOnlyList<GridCover>> CoversAsync(int gameId, bool wide = false)
     {
         if (!Configured) return [];
         try
         {
-            return await GridsAsync(gameId);
+            return await GridsAsync(gameId, wide);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -92,21 +94,22 @@ sealed class SteamGridDbClient
         }
     }
 
-    public Task<string?> AutoCoverAsync(string key, string name)
+    public Task<string?> AutoCoverAsync(string key, string name, bool wide = false)
     {
         if (!Configured) return Task.FromResult<string?>(null);
-        if (_auto.TryGetValue(key, out var known)) return Task.FromResult<string?>(known == NoCover ? null : known);
-        return _pending.GetOrAdd(key, _ => MatchAsync(key, name));
+        string slot = wide ? WideKey + key : key;
+        if (_auto.TryGetValue(slot, out var known)) return Task.FromResult<string?>(known == NoCover ? null : known);
+        return _pending.GetOrAdd(slot, _ => MatchAsync(slot, name, wide));
     }
 
-    async Task<string?> MatchAsync(string key, string name)
+    async Task<string?> MatchAsync(string key, string name, bool wide)
     {
         try
         {
             var games = await FindAsync(name);
             string wanted = Normalize(name);
             var game = games.FirstOrDefault(g => Normalize(g.Name) == wanted) ?? games.FirstOrDefault();
-            string? url = game == null ? null : (await GridsAsync(game.Id)).FirstOrDefault()?.Url;
+            string? url = game == null ? null : (await GridsAsync(game.Id, wide)).FirstOrDefault()?.Url;
             _auto[key] = url ?? NoCover;
             Save();
             return url;
@@ -132,9 +135,9 @@ sealed class SteamGridDbClient
             .ToList();
     }
 
-    async Task<List<GridCover>> GridsAsync(int gameId)
+    async Task<List<GridCover>> GridsAsync(int gameId, bool wide)
     {
-        var grids = await GetAsync<List<GridResponse>>($"grids/game/{gameId}?{Filters}") ?? [];
+        var grids = await GetAsync<List<GridResponse>>($"grids/game/{gameId}?{(wide ? WideFilters : Filters)}") ?? [];
         return grids
             .Where(g => !string.IsNullOrEmpty(g.Url))
             .Select(g => new GridCover(g.Url!, string.IsNullOrEmpty(g.Thumb) ? g.Url! : g.Thumb))

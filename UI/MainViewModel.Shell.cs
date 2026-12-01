@@ -9,7 +9,9 @@ partial class MainViewModel
 {
     static readonly string[] FeatureKeys = ["mode", "triggers", "haptics", "lightbar", "gyro", "touchpad", "buttons", "audio"];
 
-    int _page;
+    const int LibraryPage = 1;
+
+    int _page = LibraryPage;
     int _settingsSection;
     bool _editingDefault = true;
     bool _gameOpen;
@@ -27,6 +29,7 @@ partial class MainViewModel
             _gameOpen = false;
             if (value == 0) FollowRunningGame();
             NotifyShell();
+            SyncPerfPreview();
         }
     }
 
@@ -37,7 +40,12 @@ partial class MainViewModel
     public int SettingsSection
     {
         get => _settingsSection;
-        set { _settingsSection = value; Notify(); }
+        set
+        {
+            _settingsSection = value;
+            Notify();
+            SyncPerfPreview();
+        }
     }
 
     public bool EditingDefault => _editingDefault || _selected == null;
@@ -66,19 +74,6 @@ partial class MainViewModel
     public bool ShowLibrary => OnGames && !_gameOpen && _feature == null;
     public bool ShowGamePage => GameOpen && _feature == null;
     public bool ShowControllerHome => OnController && _feature == null;
-
-    bool _controllerHints;
-
-    public bool ControllerHints
-    {
-        get => _controllerHints;
-        set
-        {
-            if (_controllerHints == value) return;
-            _controllerHints = value;
-            Notify();
-        }
-    }
 
     public bool GameDetails => _gameDetails;
     public string GameDetailsText => _gameDetails ? "Hide support details" : "Support details";

@@ -281,6 +281,70 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <ContextMenu x:Key="GameMenu" x:Shared="False" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+            <MenuItem Header="Play" Command="{Binding Play}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                <MenuItem.Icon><TextBlock Text="&#xE768;" Style="{StaticResource MenuGlyph}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Open game page" Command="{Binding OpenGame}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                <MenuItem.Icon><TextBlock Text="&#xE713;" Style="{StaticResource MenuGlyph}" /></MenuItem.Icon>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Change cover" Command="{Binding ChangeCoverOf}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                <MenuItem.Icon><TextBlock Text="&#xE8B9;" Style="{StaticResource MenuGlyph}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Change 16:9 art" Command="{Binding ChangeWideOf}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                <MenuItem.Icon><TextBlock Text="&#xE7F4;" Style="{StaticResource MenuGlyph}" /></MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Open install folder" Command="{Binding OpenFolderOf}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                <MenuItem.Icon><TextBlock Text="&#xE838;" Style="{StaticResource MenuGlyph}" /></MenuItem.Icon>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Remove from library" Command="{Binding RemoveFromLibrary}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                <MenuItem.Icon><TextBlock Text="&#xE74D;" Style="{StaticResource MenuGlyph}" /></MenuItem.Icon>
+            </MenuItem>
+        </ContextMenu>
+
+        <Style x:Key="TilePlay" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Visibility" Value="Hidden" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Ellipse x:Name="Disc" Fill="{StaticResource Accent}">
+                                <Ellipse.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.5" /></Ellipse.Effect>
+                            </Ellipse>
+                            <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{StaticResource OnAccent}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Disc" Property="Fill" Value="{StaticResource AccentLight}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True" />
+                        <Condition Binding="{Binding Running}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Button}}" Value="True" />
+                        <Condition Binding="{Binding Running}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <Grid x:Name="Root" Width="1200" Height="720">
@@ -298,10 +362,10 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Zerk Sense" FontFamily="{StaticResource DisplayFont}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="0,0,36,0" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <RadioButton x:Name="NavGames" GroupName="nav" Style="{StaticResource NavButton}" Content="Library"
+                                 IsChecked="{Binding PageIndex, Converter={StaticResource Option}, ConverterParameter=1}" />
                     <RadioButton x:Name="NavController" GroupName="nav" Style="{StaticResource NavButton}" Content="Controller"
                                  IsChecked="{Binding PageIndex, Converter={StaticResource Option}, ConverterParameter=0}" />
-                    <RadioButton x:Name="NavGames" GroupName="nav" Style="{StaticResource NavButton}" Content="Games"
-                                 IsChecked="{Binding PageIndex, Converter={StaticResource Option}, ConverterParameter=1}" />
                     <RadioButton x:Name="NavSettings" GroupName="nav" Style="{StaticResource NavButton}" Content="Settings"
                                  IsChecked="{Binding PageIndex, Converter={StaticResource Option}, ConverterParameter=2}" />
                 </StackPanel>
@@ -412,11 +476,25 @@
                 <Grid Margin="0,0,0,16">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Games" Style="{StaticResource PageTitle}" />
-                        <TextBlock Text="Pick a game to change how the controller behaves in it." Style="{StaticResource Hint}" FontSize="13" />
+                        <TextBlock Text="Library" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Right-click a game for more options." Style="{StaticResource Hint}" FontSize="13" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Grid Width="240" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding GridView, Converter={StaticResource Visible}}">
+                            <TextBlock Text="&#xE71F;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Slider Width="96" Minimum="60" Maximum="170" SmallChange="10" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True"
+                                    Value="{Binding LibraryTileSize}" ToolTip="Tile size (Ctrl + mouse wheel)" />
+                            <TextBlock Text="&#xE8A3;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" Margin="8,0,14,0" />
+                            <Border Style="{StaticResource SegmentHost}" Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton GroupName="art" Style="{StaticResource Segment}" Content="Covers" ToolTip="Tall cover art"
+                                                 IsChecked="{Binding LibraryArt, Converter={StaticResource Option}, ConverterParameter=0}" />
+                                    <RadioButton GroupName="art" Style="{StaticResource Segment}" Content="16:9" ToolTip="Wide 16:9 art"
+                                                 IsChecked="{Binding LibraryArt, Converter={StaticResource Option}, ConverterParameter=1}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <Grid Width="200" Margin="0,0,12,0">
                             <TextBox Text="{Binding GameFilter, UpdateSourceTrigger=PropertyChanged, Delay=200}" Padding="32,7,10,7" />
                             <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource Subtext}" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
                             <TextBlock Text="Search" Foreground="{StaticResource Faint}" FontSize="13" Margin="32,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
@@ -444,20 +522,29 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Style="{StaticResource CoverButton}" Width="144" AutomationProperties.Name="{Binding Name}" Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                                <Button Style="{StaticResource CoverButton}" Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        AutomationProperties.Name="{Binding Name}" Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" ContextMenu="{StaticResource GameMenu}">
                                     <StackPanel>
-                                        <Border Width="144" Height="216" CornerRadius="8" Background="{StaticResource Card}" ClipToBounds="True">
+                                        <Border Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                Height="{Binding DataContext.TileHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CornerRadius="8" Background="{StaticResource Card}" ClipToBounds="True">
                                             <Grid>
-                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding HasCover, Converter={StaticResource Hidden}}">
+                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10">
                                                     <Image Source="{Binding Icon}" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" />
                                                     <TextBlock Text="{Binding Initial}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource Faint}" HorizontalAlignment="Center"
                                                                Visibility="{Binding HasIcon, Converter={StaticResource Hidden}}" />
                                                 </StackPanel>
-                                                <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                                                       Visibility="{Binding DataContext.CoverArt, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
+                                                <Image Source="{Binding Wide}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                                                       Visibility="{Binding DataContext.WideArt, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
                                                 <Border Background="{StaticResource Accent}" CornerRadius="9" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
                                                         Visibility="{Binding Running, Converter={StaticResource Visible}}">
                                                     <TextBlock Text="Playing" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" />
                                                 </Border>
+                                                <Button Style="{StaticResource TilePlay}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10" ToolTip="Play"
+                                                        Command="{Binding DataContext.Play, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                             </Grid>
                                         </Border>
                                         <TextBlock Text="{Binding Name}" FontSize="13" Margin="2,8,2,0" TextTrimming="CharacterEllipsis" />
@@ -472,9 +559,10 @@
                     <ItemsControl ItemsSource="{Binding GameList}" Margin="0,0,0,20">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Style="{StaticResource RowButton}" AutomationProperties.Name="{Binding Name}" Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                                <Button Style="{StaticResource RowButton}" AutomationProperties.Name="{Binding Name}" Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" ContextMenu="{StaticResource GameMenu}">
                                     <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="24" /></Grid.ColumnDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="24" /></Grid.ColumnDefinitions>
                                         <Border Width="34" Height="34" CornerRadius="7" Background="{StaticResource Wash}" Margin="0,0,14,0" ClipToBounds="True">
                                             <Grid>
                                                 <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="{StaticResource Subtext}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -484,7 +572,9 @@
                                         </Border>
                                         <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{StaticResource Faint}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Grid.Column="3" Style="{StaticResource TilePlay}" Width="30" Height="30" Margin="14,0,0,0" ToolTip="Play"
+                                                Command="{Binding DataContext.Play, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                        <TextBlock Grid.Column="4" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{StaticResource Faint}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
                                 </Button>
                             </DataTemplate>
@@ -495,27 +585,47 @@
 
             <Grid Margin="28,16,28,24" Visibility="{Binding ShowGamePage, Converter={StaticResource Visible}}" ui:Motion.Reveal="True">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                <Button Content="Games" Style="{StaticResource BackButton}" Command="{Binding CloseGame}" HorizontalAlignment="Left" Margin="-8,0,0,10" />
+                <Button Content="Library" Style="{StaticResource BackButton}" Command="{Binding CloseGame}" HorizontalAlignment="Left" Margin="-8,0,0,10" />
                 <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="430" /></Grid.ColumnDefinitions>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="0,0,10,0">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <Border Width="120" Height="180" CornerRadius="8" Background="{StaticResource Card}" ClipToBounds="True" Margin="0,0,22,0" VerticalAlignment="Top">
-                                    <Grid>
-                                        <Image Source="{Binding SelectedIcon}" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality"
-                                               Visibility="{Binding HasCover, Converter={StaticResource Hidden}}" />
-                                        <Image Source="{Binding SelectedCover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
-                                    </Grid>
-                                </Border>
+                                <Grid Margin="0,0,22,0" VerticalAlignment="Top">
+                                    <Border Width="120" Height="180" CornerRadius="8" Background="{StaticResource Card}" ClipToBounds="True"
+                                            Visibility="{Binding CoverArt, Converter={StaticResource Visible}}">
+                                        <Grid>
+                                            <Image Source="{Binding SelectedIcon}" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality"
+                                                   Visibility="{Binding HasCover, Converter={StaticResource Hidden}}" />
+                                            <Image Source="{Binding SelectedCover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Width="240" Height="135" CornerRadius="8" Background="{StaticResource Card}" ClipToBounds="True"
+                                            Visibility="{Binding WideArt, Converter={StaticResource Visible}}">
+                                        <Grid>
+                                            <Image Source="{Binding SelectedIcon}" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality"
+                                                   Visibility="{Binding HasSelectedWide, Converter={StaticResource Hidden}}" />
+                                            <Image Source="{Binding SelectedWide}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Text="{Binding SelectedName}" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding SelectedSource}" Style="{StaticResource Hint}" FontSize="13" />
+                                    <Button x:Name="PlayButton" Style="{StaticResource AccentButton}" Command="{Binding Play}" IsEnabled="{Binding CanPlay}"
+                                            HorizontalAlignment="Left" Padding="26,10" Margin="0,16,0,0" AutomationProperties.Name="{Binding PlayText}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0" />
+                                            <TextBlock Text="{Binding PlayText}" FontSize="14" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="{Binding LaunchError}" Style="{StaticResource Hint}" Foreground="{StaticResource Danger}" Margin="0,8,0,0"
+                                               Visibility="{Binding HasLaunchError, Converter={StaticResource Visible}}" />
                                     <TextBlock Text="{Binding SelectedVerdict}" FontSize="13" TextWrapping="Wrap" Margin="0,14,0,0" />
                                     <WrapPanel Margin="0,12,0,0">
                                         <Button Content="{Binding GameDetailsText}" Style="{StaticResource LinkButton}" Command="{Binding ToggleGameDetails}" Margin="0,0,18,0" />
-                                        <Button Content="Change cover" Style="{StaticResource LinkButton}" Command="{Binding ToggleCoverPicker}" Margin="0,0,18,0" />
+                                        <Button Content="Change art" Style="{StaticResource LinkButton}" Command="{Binding ToggleCoverPicker}" Margin="0,0,18,0" />
                                         <Button Content="Open on PCGamingWiki" Style="{StaticResource LinkButton}" Command="{Binding OpenUrl}" CommandParameter="{Binding SelectedPcgwUrl}" Margin="0,0,18,0"
                                                 Visibility="{Binding HasSelectedPcgw, Converter={StaticResource Visible}}" />
                                         <Button Content="Not a game" Style="{StaticResource LinkButton}" Command="{Binding NotAGame}" Foreground="{StaticResource Subtext}" />
@@ -526,13 +636,27 @@
                             <Border Style="{StaticResource CardBorder}" Margin="0,20,0,0" Visibility="{Binding PickingCover, Converter={StaticResource Visible}}" ui:Motion.Reveal="True">
                                 <StackPanel>
                                     <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <StackPanel>
-                                            <TextBlock Text="Cover art" Style="{StaticResource CardTitle}" />
-                                            <TextBlock Text="Search SteamGridDB and pick the cover this game shows." Style="{StaticResource Hint}" />
+                                            <Border Style="{StaticResource SegmentHost}" HorizontalAlignment="Left" Margin="0,0,0,10">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton GroupName="artkind" Style="{StaticResource Segment}" Content="Cover"
+                                                                 IsChecked="{Binding ArtKind, Converter={StaticResource Option}, ConverterParameter=0}" />
+                                                    <RadioButton GroupName="artkind" Style="{StaticResource Segment}" Content="16:9 art"
+                                                                 IsChecked="{Binding ArtKind, Converter={StaticResource Option}, ConverterParameter=1}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Text="{Binding PickerTitle}" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Text="{Binding PickerHint}" Style="{StaticResource Hint}" />
                                         </StackPanel>
-                                        <Button Content="Use automatic" Style="{StaticResource LinkButton}" Command="{Binding AutoCover}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                Visibility="{Binding HasCustomCover, Converter={StaticResource Visible}}" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="Use automatic" Style="{StaticResource LinkButton}" Command="{Binding AutoCover}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                                    Visibility="{Binding HasCustomCover, Converter={StaticResource Visible}}" />
+                                            <Button Content="Choose file" Style="{StaticResource GhostButton}" Command="{Binding BrowseCover}" />
+                                        </StackPanel>
                                     </Grid>
+                                    <TextBlock Text="{Binding CoverFileError}" Style="{StaticResource Hint}" Foreground="{StaticResource Danger}" Margin="0,8,0,0"
+                                               Visibility="{Binding HasCoverFileError, Converter={StaticResource Visible}}" />
                                     <StackPanel Margin="0,12,0,0" Visibility="{Binding SteamGridDbConfigured, Converter={StaticResource Visible}}">
                                         <Grid Margin="0,0,0,12">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -558,9 +682,11 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Button Style="{StaticResource CoverButton}" Width="96" Margin="0,0,10,12" AutomationProperties.Name="Cover"
+                                                    <Button Style="{StaticResource CoverButton}" Margin="0,0,10,12" AutomationProperties.Name="Cover"
                                                             Command="{Binding DataContext.PickCover, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
-                                                        <Border Width="96" Height="144" CornerRadius="6" Background="{StaticResource Wash}" ClipToBounds="True">
+                                                        <Border Width="{Binding DataContext.ChoiceWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                Height="{Binding DataContext.ChoiceHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CornerRadius="6" Background="{StaticResource Wash}" ClipToBounds="True">
                                                             <Image Source="{Binding Image}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                                                         </Border>
                                                     </Button>
@@ -569,7 +695,7 @@
                                         </ItemsControl>
                                     </StackPanel>
                                     <StackPanel Margin="0,12,0,0" Visibility="{Binding SteamGridDbConfigured, Converter={StaticResource Hidden}}">
-                                        <TextBlock Text="Cover search uses SteamGridDB. Add your free API key in Settings, under Game library." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                        <TextBlock Text="Searching online uses SteamGridDB. Add your free API key in Settings, under Game library." Style="{StaticResource Hint}" TextWrapping="Wrap" />
                                         <Button Content="Open Settings" Style="{StaticResource GhostButton}" Command="{Binding OpenCoverSettings}" HorizontalAlignment="Left" Margin="0,10,0,0" />
                                     </StackPanel>
                                 </StackPanel>
@@ -1488,6 +1614,7 @@
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="General" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=0}" />
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Game library" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=1}" />
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Overlay" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=2}" />
+                    <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Performance overlay" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=7}" />
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Connection and drivers" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=3}" />
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Mods" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=4}" />
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Updates" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=5}" />
@@ -1727,6 +1854,159 @@
                         </Border>
                     </StackPanel>
 
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding SettingsSection, Converter={StaticResource OptionVisible}, ConverterParameter=7}">
+                        <StackPanel x:Name="PerfSettingsPanel" Width="720" HorizontalAlignment="Left" Margin="0,0,10,0">
+                            <Border Style="{StaticResource CardBorder}" Padding="0">
+                                <StackPanel>
+                                    <Grid ClipToBounds="True">
+                                        <Grid.OpacityMask>
+                                            <VisualBrush Visual="{Binding ElementName=PerfSceneMask}" />
+                                        </Grid.OpacityMask>
+                                        <Border x:Name="PerfSceneMask" CornerRadius="9,9,0,0" Background="#0A0C12" />
+                                        <Viewbox Stretch="Uniform">
+                                            <Grid Width="{Binding PreviewScreenWidth}" Height="{Binding PreviewScreenHeight}" ClipToBounds="True">
+                                                <Grid.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                        <GradientStop Color="#1B2236" Offset="0" />
+                                                        <GradientStop Color="#0B0D14" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Grid.Background>
+                                                <Image Source="{Binding PerfScene}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <Border Margin="20" HorizontalAlignment="{Binding PerfPreviewHorizontal}" VerticalAlignment="{Binding PerfPreviewVertical}">
+                                                    <ui:PerfOverlayView DataContext="{Binding PerfPreview}" />
+                                                </Border>
+                                            </Grid>
+                                        </Viewbox>
+                                    </Grid>
+                                    <Grid MinHeight="72" Background="#151925">
+                                        <Border>
+                                            <Border.Background>
+                                                <ImageBrush ImageSource="{Binding PerfScene}" Stretch="UniformToFill" AlignmentY="Center" />
+                                            </Border.Background>
+                                        </Border>
+                                        <ui:PerfOverlayView DataContext="{Binding PerfPreview}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,14,0,14" />
+                                        <TextBlock Text="Actual size" FontSize="11" Foreground="#E6FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,14,0">
+                                            <TextBlock.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.8" /></TextBlock.Effect>
+                                        </TextBlock>
+                                    </Grid>
+                                    <Grid Margin="20,10,20,12">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding PerfPreviewCaption}" Style="{StaticResource Hint}" Margin="0" />
+                                            <TextBlock Text="{Binding PerfSceneText}" Style="{StaticResource Hint}" Visibility="{Binding HasPerfScene, Converter={StaticResource Visible}}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Another game" Style="{StaticResource LinkButton}" Command="{Binding NextPerfScene}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Show when a game starts" Style="{StaticResource Label}" />
+                                            <TextBlock Text="It stays until the game closes. It can't appear over exclusive-fullscreen games." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding ShowPerfOverlay}" />
+                                    </Grid>
+                                    <Border Style="{StaticResource Divider}" />
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding PerfStatusText}" Style="{StaticResource Label}" />
+                                            <TextBlock Text="A controller button can do the same: add the binding under Buttons." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="{Binding PerfToggleText}" Style="{StaticResource GhostButton}" Command="{Binding TogglePerfOverlay}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="What it shows" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Text="Start from a set, then switch single readings on or off." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Style="{StaticResource SegmentHost}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton GroupName="perfset" Style="{StaticResource Segment}" Content="Minimal" IsChecked="{Binding PerfPreset, Converter={StaticResource Option}, ConverterParameter=0}" />
+                                                <RadioButton GroupName="perfset" Style="{StaticResource Segment}" Content="Standard" IsChecked="{Binding PerfPreset, Converter={StaticResource Option}, ConverterParameter=1}" />
+                                                <RadioButton GroupName="perfset" Style="{StaticResource Segment}" Content="Detailed" IsChecked="{Binding PerfPreset, Converter={StaticResource Option}, ConverterParameter=2}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding PerfMetricOptions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Style="{StaticResource Row}">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Label}" />
+                                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Hint}" />
+                                                    </StackPanel>
+                                                    <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanToggle}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="GPU load, temperatures and power come in a later version." Style="{StaticResource Hint}" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Text="Look" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Position" Style="{StaticResource Label}" />
+                                        <Border Grid.Column="1" Style="{StaticResource SegmentHost}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton GroupName="perfpos" Style="{StaticResource Segment}" Content="Top left" IsChecked="{Binding PerfPosition, Converter={StaticResource Option}, ConverterParameter=0}" />
+                                                <RadioButton GroupName="perfpos" Style="{StaticResource Segment}" Content="Top right" IsChecked="{Binding PerfPosition, Converter={StaticResource Option}, ConverterParameter=1}" />
+                                                <RadioButton GroupName="perfpos" Style="{StaticResource Segment}" Content="Bottom left" IsChecked="{Binding PerfPosition, Converter={StaticResource Option}, ConverterParameter=2}" />
+                                                <RadioButton GroupName="perfpos" Style="{StaticResource Segment}" Content="Bottom right" IsChecked="{Binding PerfPosition, Converter={StaticResource Option}, ConverterParameter=3}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <Border Style="{StaticResource Divider}" />
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Layout" Style="{StaticResource Label}" />
+                                            <TextBlock Text="A bar takes one line along the edge of the screen." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Style="{StaticResource SegmentHost}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton GroupName="perflayout" Style="{StaticResource Segment}" Content="Panel" IsChecked="{Binding PerfLayout, Converter={StaticResource Option}, ConverterParameter=0}" />
+                                                <RadioButton GroupName="perflayout" Style="{StaticResource Segment}" Content="Bar" IsChecked="{Binding PerfLayout, Converter={StaticResource Option}, ConverterParameter=1}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <Border Style="{StaticResource Divider}" />
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="240" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Size" Style="{StaticResource Label}" />
+                                        <Slider Grid.Column="1" Minimum="75" Maximum="200" SmallChange="5" LargeChange="25" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding PerfScale}" Margin="16,0,0,0" />
+                                        <TextBlock Grid.Column="2" Text="{Binding PerfScaleText}" Style="{StaticResource Value}" />
+                                    </Grid>
+                                    <Border Style="{StaticResource Divider}" />
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="240" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Background" Style="{StaticResource Label}" />
+                                            <TextBlock Text="Lower lets more of the game through. Text keeps a shadow when it's low." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <Slider Grid.Column="1" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding PerfBackground}" Margin="16,0,0,0" />
+                                        <TextBlock Grid.Column="2" Text="{Binding PerfBackgroundText}" Style="{StaticResource Value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
                     <Border Style="{StaticResource CardBorder}" Padding="14,10" Margin="0" Visibility="{Binding SettingsSection, Converter={StaticResource OptionVisible}, ConverterParameter=6}">
                         <ScrollViewer x:Name="LogScroll" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding LogLines}">
@@ -1746,27 +2026,5 @@
                 </Grid>
             </Grid>
         </Grid>
-
-        <Border Grid.Row="3" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="28,8"
-                Visibility="{Binding ControllerHints, Converter={StaticResource Visible}}">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="L1  R1" FontSize="12" FontWeight="SemiBold" />
-                <TextBlock Text="Switch page" FontSize="12" Foreground="{StaticResource Subtext}" Margin="8,0,24,0" />
-                <TextBlock Text="D-pad" FontSize="12" FontWeight="SemiBold" />
-                <TextBlock Text="Move" FontSize="12" Foreground="{StaticResource Subtext}" Margin="8,0,24,0" />
-                <TextBlock Text="Cross" FontSize="12" FontWeight="SemiBold" />
-                <TextBlock Text="Select" FontSize="12" Foreground="{StaticResource Subtext}" Margin="8,0,24,0" />
-                <TextBlock Text="Circle" FontSize="12" FontWeight="SemiBold" />
-                <TextBlock Text="Back" FontSize="12" Foreground="{StaticResource Subtext}" Margin="8,0,24,0" />
-                <StackPanel Orientation="Horizontal" Visibility="{Binding FeatureChanged, Converter={StaticResource Visible}}">
-                    <TextBlock Text="Triangle" FontSize="12" FontWeight="SemiBold" />
-                    <TextBlock Text="Use Default" FontSize="12" Foreground="{StaticResource Subtext}" Margin="8,0,24,0" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowLibrary, Converter={StaticResource Visible}}">
-                    <TextBlock Text="Square" FontSize="12" FontWeight="SemiBold" />
-                    <TextBlock Text="Grid or list" FontSize="12" Foreground="{StaticResource Subtext}" Margin="8,0,24,0" />
-                </StackPanel>
-            </StackPanel>
-        </Border>
     </Grid>
 </Window>

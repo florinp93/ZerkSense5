@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Performance overlay: frame rate over the game, with frame time, 1% and 0.1% lows, a frame time graph, graphics API, CPU usage and memory to switch on as wanted. The graphics API names the exact version: DirectX 8, 9, 10, 11 or 12, Vulkan, OpenGL or DirectDraw, and shows translation layers such as DXVK as "DX11 on VK". It shows when a game starts if turned on, and Ctrl+Alt+F or a controller binding shows or hides it any time. It reads Windows' own frame events, so nothing is loaded into the game.
+- Settings, Performance overlay: Minimal, Standard and Detailed sets, a switch for each reading, position, panel or bar layout, size and background. A preview shows the overlay on a screenshot of a game from your library, in your screen's proportions and at actual size, and updates as settings change, with live numbers while the overlay runs.
+- `--perf` diagnostic: measures a game's frame rate, frame times and 1% and 0.1% lows from Windows' own frame events, and saves the frame times as a CSV. Without a game name it lists every app presenting frames.
+- Library: the Games page is now Library, the first page the app opens on. Play starts a game from its page, or from the play button on its cover when you hover over it. Steam, Epic, Ubisoft Connect and Xbox games start through their launcher; other games start from their .exe. Games start as your normal Windows user, not with Zerk Sense 5's administrator rights.
+- Zerk Sense 5 minimizes when it starts a game, and comes back to the front when that game closes. Games started elsewhere don't affect the window.
+- 16:9 art: the library can show wide art instead of covers. Steam games use Steam's wide art; others get it from SteamGridDB.
+- Change art on a game's page sets its cover or 16:9 art from an image on this PC or from a SteamGridDB search. Picked images are copied into the app's data, so the original can be moved or deleted.
+- Library tile size: a slider next to the search box, or Ctrl + mouse wheel, makes covers and art bigger or smaller.
+- Right-click a game in the library to play it, open its page, change its cover or 16:9 art, open its install folder, or remove it from the library.
+
+### Changed
+- Uninstalled games leave the library. Games you've played stay listed only while they're installed or their .exe still exists; their settings are kept in case they come back. The library is also checked again when you switch back to the app.
+- Not a game is now Remove from library in the right-click menu. Removed games can be shown again from Settings, Game library.
+
+### Removed
+- Controller navigation of the main window. Controller support moves to the coming full-screen mode, which is built for it.
+
 ## [0.10.0-alpha.1] - 2026-11-29
 
 ### Added

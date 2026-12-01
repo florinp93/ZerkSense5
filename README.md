@@ -34,12 +34,13 @@ For games that support the PlayStation 4 controller but not the DualSense, it ca
 
 - **Wired features over Bluetooth:** HD haptics, speaker, headset jack, microphone, adaptive triggers and lightbar.
 - **Live controller view:** the Controller page draws the DualSense and lights up buttons, sticks, triggers, touchpad and lightbar as you use it, next to the profile in use.
-- **Controller navigation:** use the app with the DualSense while its window is focused.
 - **DSX mods:** game mods made for DSX drive the adaptive triggers and lights without DSX installed. See [DSX mods](#dsx-mods).
 - **Battery:** level and charging state in the app and in the tray icon, a notice when the cable goes in, and a low battery alert.
-- **Game library:** installed games from Steam, Epic, GOG, Ubisoft Connect, Xbox, EA and Battle.net, plus every game inside your game folders (any `Games` folder on a drive is picked up automatically). Each game gets its own icon, and Steam games their cover art.
+- **Game library and launcher:** installed games from Steam, Epic, GOG, Ubisoft Connect, Xbox, EA and Battle.net, plus every game inside your game folders (any `Games` folder on a drive is picked up automatically) and any .exe you add. Press Play to start a game: launcher games start through their launcher, the rest from their .exe, always as your normal Windows user. Show covers or 16:9 art, at any size; both come from Steam, SteamGridDB or an image file on your PC. Right-click a game to play it, change its art, open its folder or remove it. Uninstalled games drop out of the library on their own.
+- **Starting games:** when you start a game from the app, it minimizes and comes back when the game closes.
 - **Game detection:** the running game is found by its install folder, Steam's running-game status, or as a fullscreen 3D app. Helpers like crash reporters and anti-cheat launchers are ignored.
 - **PCGamingWiki matching:** each game's DualSense support is looked up on [PCGamingWiki](https://www.pcgamingwiki.com). Games outside a launcher are matched using their installer entry, Steam or GOG files, folder name and window title, with release-style names cleaned up first. A wrong or missing match can be fixed by searching PCGamingWiki from the game's page.
+- **Performance overlay:** frame rate over the game, plus frame time, 1% and 0.1% lows, a frame time graph, the graphics API (DirectX 8 to 12, Vulkan, OpenGL, and translation layers like DXVK), CPU usage and memory as you choose. Panel or bar, any corner, adjustable size and background, with a live preview in Settings. Ctrl+Alt+F or a controller binding shows or hides it. It reads Windows' own frame events, so nothing is injected into the game.
 - **Overlay:** shows what the controller is doing in the current game when it starts: triggers, haptics, gyro, lightbar and mic, live. Press Ctrl+Alt+Z to show it again.
 - **PlayStation button prompt mods:** when PCGamingWiki lists a mod that adds PlayStation prompts, the game's page shows the steps and links, and the overlay mentions it.
 - **Per-game profiles:** controller mode, haptics and trigger strength, lightbar colour, audio haptics, trigger effects, touchpad mouse, gyro aiming and bindings.
@@ -149,6 +150,7 @@ These run without the GUI. Use `dotnet ZerkSense5.dll` to skip the admin prompt.
 | `--games [appid:name or title ...]` | Runs the PCGamingWiki lookup for every game in the library, or for the given ones |
 | `--capture [pid]` | Records 3 seconds of a process's audio, or all system audio, through the audio haptics filter |
 | `--latency [seconds] [--xbox]` | Measures the latency and jitter the bridge adds, in DualSense or Xbox 360 mode. Needs an admin terminal and the app closed; saves a report next to the executable |
+| `--perf [game or pid] [seconds]` | Measures a game's frame rate, frame times and 1% and 0.1% lows every second, then saves the frame times as a CSV next to the executable. The game can be given by process name (`--perf eldenring`) or process ID, and can be started after the command. Without a game it lists every app presenting frames. Needs an admin terminal |
 
 ## Settings
 
@@ -156,7 +158,7 @@ Everything is editable in the app and saved to `config.json` next to the executa
 
 ## Known limitations
 
-- The overlay doesn't appear over games running in exclusive fullscreen.
+- The overlay and the performance overlay don't appear over games running in exclusive fullscreen.
 - PCGamingWiki's cover images can't be downloaded by the app, so covers are shown for Steam games only.
 - A DualSense Edge is presented as a regular DualSense.
 - Audio quality depends on the Bluetooth adapter. If the speaker stutters, switch the packet mode to Single or raise the audio buffer.

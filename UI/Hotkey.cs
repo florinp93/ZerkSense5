@@ -10,25 +10,26 @@ sealed class Hotkey : IDisposable
 
     public const uint Alt = 0x1, Control = 0x2, Shift = 0x4, NoRepeat = 0x4000;
     const int WM_HOTKEY = 0x0312;
-    const int Id = 0x5A53;
 
     readonly HwndSource _source;
     readonly Action _pressed;
+    readonly int _id;
 
     public bool Registered { get; }
 
-    public Hotkey(uint modifiers, uint key, Action pressed)
+    public Hotkey(uint modifiers, uint key, Action pressed, string shortcut, string purpose)
     {
         _pressed = pressed;
+        _id = (int)(modifiers << 8 | key) & 0xBFFF;
         _source = new HwndSource(new HwndSourceParameters("ZerkSense5.Hotkey") { ParentWindow = new nint(-3) });
         _source.AddHook(Hook);
-        Registered = RegisterHotKey(_source.Handle, Id, modifiers | NoRepeat, key);
-        if (!Registered) Log.Warn("Ctrl+Alt+Z is used by another app; the overlay shortcut is unavailable.");
+        Registered = RegisterHotKey(_source.Handle, _id, modifiers | NoRepeat, key);
+        if (!Registered) Log.Warn($"{shortcut} is used by another app; the {purpose} shortcut is unavailable.");
     }
 
     nint Hook(nint hwnd, int msg, nint w, nint l, ref bool handled)
     {
-        if (msg == WM_HOTKEY && w == Id)
+        if (msg == WM_HOTKEY && w == _id)
         {
             _pressed();
             handled = true;
@@ -38,7 +39,7 @@ sealed class Hotkey : IDisposable
 
     public void Dispose()
     {
-        UnregisterHotKey(_source.Handle, Id);
+        UnregisterHotKey(_source.Handle, _id);
         _source.Dispose();
     }
 }

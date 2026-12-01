@@ -13,8 +13,6 @@ partial class MainWindow : Window
 {
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int value, int size);
 
-    ControllerNav? _nav;
-
     public MainWindow()
     {
         InitializeComponent();
@@ -23,11 +21,15 @@ partial class MainWindow : Window
         {
             if (DataContext is not MainViewModel vm) return;
             ((INotifyCollectionChanged)vm.LogLines).CollectionChanged += (_, _) => LogScroll.ScrollToEnd();
-            _nav = new ControllerNav(this, vm, vm.LiveInput);
-            _nav.Used += () => vm.ControllerHints = true;
             SteamGridDbKeyBox.Password = vm.SteamGridDbKey;
             SteamGridDbKeyBox.PasswordChanged += (_, _) => vm.SteamGridDbKey = SteamGridDbKeyBox.Password;
-            PreviewMouseMove += (_, _) => vm.ControllerHints = false;
+            Activated += (_, _) => vm.WindowActivated();
+            PreviewMouseWheel += (_, e) =>
+            {
+                if (!vm.ShowLibrary || !vm.GridView || (Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+                vm.ZoomTiles(Math.Sign(e.Delta));
+                e.Handled = true;
+            };
         };
         PreviewKeyDown += (_, e) =>
         {

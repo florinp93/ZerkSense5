@@ -60,6 +60,55 @@ partial class MainViewModel
         Notify(nameof(HasGameFolders));
     }
 
+    public int LibraryArt
+    {
+        get => _cfg.LibraryArt;
+        set
+        {
+            if (_cfg.LibraryArt == value) return;
+            _cfg.LibraryArt = value;
+            Saved();
+            NotifyTiles();
+            if (value == 1) foreach (var item in GameList.ToList()) _ = LoadWideAsync(item);
+        }
+    }
+
+    public bool WideArt => _cfg.LibraryArt == 1;
+    public bool CoverArt => !WideArt;
+
+    public double LibraryTileSize
+    {
+        get => _cfg.LibraryTileSize;
+        set
+        {
+            int size = Math.Clamp((int)Math.Round(value / 5) * 5, 60, 170);
+            if (_cfg.LibraryTileSize == size) return;
+            _cfg.LibraryTileSize = size;
+            Saved();
+            NotifyTiles();
+        }
+    }
+
+    public double TileWidth => Math.Round((WideArt ? 262 : 144) * _cfg.LibraryTileSize / 100.0);
+    public double TileHeight => Math.Round(WideArt ? TileWidth * 9 / 16 : TileWidth * 1.5);
+
+    public void ZoomTiles(int steps) => LibraryTileSize = _cfg.LibraryTileSize + steps * 10;
+
+    void NotifyTiles()
+    {
+        foreach (var p in new[] { nameof(LibraryArt), nameof(WideArt), nameof(CoverArt), nameof(LibraryTileSize), nameof(TileWidth), nameof(TileHeight) }) Notify(p);
+    }
+
+    long _lastActivatedScan;
+
+    public void WindowActivated()
+    {
+        long now = Environment.TickCount64;
+        if (now - _lastActivatedScan < 30_000) return;
+        _lastActivatedScan = now;
+        _games.RescanLibrary();
+    }
+
     public bool HasGameFolders => GameFolders.Count > 0;
 
     public bool HasHiddenGames
@@ -76,7 +125,7 @@ partial class MainViewModel
         {
             int n;
             lock (_cfg.IgnoredGames) n = _cfg.IgnoredGames.Count;
-            return n == 1 ? "1 app is marked as not a game." : $"{n} apps are marked as not a game.";
+            return n == 1 ? "1 game or app is hidden from the library." : $"{n} games or apps are hidden from the library.";
         }
     }
 }

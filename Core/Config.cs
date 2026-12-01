@@ -63,12 +63,20 @@ sealed class Config
     public bool ShowOverlay { get; set; } = true;
     public int OverlaySeconds { get; set; } = 8;
     public bool DetectFullscreenApps { get; set; } = true;
+    public bool ShowPerfOverlay { get; set; }
+    public List<string> PerfMetrics { get; set; } = [.. Performance.PerfMetric.StandardSet];
+    public int PerfPosition { get; set; }
+    public int PerfLayout { get; set; }
+    public int PerfScale { get; set; } = 100;
+    public int PerfBackground { get; set; } = 60;
     public Dictionary<string, GameProfile> Games { get; set; } = new();
     public List<CustomGame> CustomGames { get; set; } = new();
     public HashSet<string> IgnoredGames { get; set; } = new();
     public List<string> GameFolders { get; set; } = new();
     public bool ShowInstalledGames { get; set; } = true;
     public int GamesView { get; set; }
+    public int LibraryArt { get; set; }
+    public int LibraryTileSize { get; set; } = 100;
     public string SteamGridDbKey { get; set; } = "";
 
     public bool StartMinimized { get; set; }
@@ -155,10 +163,17 @@ sealed class Config
         LightingSpeed = Math.Clamp(LightingSpeed, 1, 10);
 
         OverlaySeconds = Math.Clamp(OverlaySeconds, 3, 30);
+        PerfMetrics = (PerfMetrics ?? [.. Performance.PerfMetric.StandardSet]).Where(Performance.PerfMetric.IsKnown).Distinct().ToList();
+        if (PerfPosition is < 0 or > 3) PerfPosition = 0;
+        if (PerfLayout is < 0 or > 1) PerfLayout = 0;
+        PerfScale = Math.Clamp(PerfScale, 75, 200);
+        PerfBackground = Math.Clamp(PerfBackground, 0, 100);
         Games ??= new();
         CustomGames ??= new();
         IgnoredGames ??= new();
         GameFolders ??= new();
         if (GamesView is < 0 or > 1) GamesView = 0;
+        if (LibraryArt is < 0 or > 1) LibraryArt = 0;
+        LibraryTileSize = Math.Clamp(LibraryTileSize, 60, 170);
     }
 }

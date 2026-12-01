@@ -1,0 +1,110 @@
+<UserControl x:Class="ZerkSense5.UI.PerfOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:ZerkSense5.UI"
+             FontFamily="{StaticResource UiFont}" Foreground="#FFF4F4F5" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <UserControl.LayoutTransform>
+        <ScaleTransform ScaleX="{Binding Scale}" ScaleY="{Binding Scale}" />
+    </UserControl.LayoutTransform>
+    <UserControl.Resources>
+        <ui:BoolToVisibility x:Key="Show" />
+        <Style x:Key="Name" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#B8F4F4F5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Number" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Line" TargetType="Grid">
+            <Setter Property="Margin" Value="0,1.5" />
+        </Style>
+        <Style x:Key="Dot" TargetType="Border">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="Margin" Value="10,0" />
+            <Setter Property="Background" Value="#33FFFFFF" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border CornerRadius="10" Background="{Binding Panel}" BorderBrush="{Binding Edge}" BorderThickness="1">
+        <Grid Effect="{Binding TextShadow}">
+            <StackPanel Width="148" Margin="12,9,12,10" Visibility="{Binding Vertical, Converter={StaticResource Show}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding FpsText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="SemiBold"
+                               Typography.NumeralAlignment="Tabular" LineHeight="30" LineStackingStrategy="BlockLineHeight" />
+                    <TextBlock Text="FPS" FontSize="11" FontWeight="SemiBold" Foreground="#B8F4F4F5" VerticalAlignment="Bottom" Margin="5,0,0,4" />
+                </StackPanel>
+                <StackPanel Margin="0,5,0,0" Visibility="{Binding ShowDetails, Converter={StaticResource Show}}">
+                    <Grid Style="{StaticResource Line}" Visibility="{Binding ShowFrameTime, Converter={StaticResource Show}}">
+                        <TextBlock Text="Frame time" Style="{StaticResource Name}" />
+                        <TextBlock Text="{Binding FrameTimeText}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Style="{StaticResource Line}" Visibility="{Binding ShowLow1, Converter={StaticResource Show}}">
+                        <TextBlock Text="1% low" Style="{StaticResource Name}" />
+                        <TextBlock Text="{Binding Low1Text}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Style="{StaticResource Line}" Visibility="{Binding ShowLow01, Converter={StaticResource Show}}">
+                        <TextBlock Text="0.1% low" Style="{StaticResource Name}" />
+                        <TextBlock Text="{Binding Low01Text}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Style="{StaticResource Line}" Visibility="{Binding ShowCpu, Converter={StaticResource Show}}">
+                        <TextBlock Text="CPU" Style="{StaticResource Name}" />
+                        <TextBlock Text="{Binding CpuText}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Style="{StaticResource Line}" Visibility="{Binding ShowRam, Converter={StaticResource Show}}">
+                        <TextBlock Text="Memory" Style="{StaticResource Name}" />
+                        <TextBlock Text="{Binding RamText}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Style="{StaticResource Line}" Visibility="{Binding ShowApi, Converter={StaticResource Show}}">
+                        <TextBlock Text="API" Style="{StaticResource Name}" />
+                        <TextBlock Text="{Binding ApiText}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
+                    </Grid>
+                </StackPanel>
+                <ui:FrameGraph Height="30" Margin="0,8,0,0" Values="{Binding Graph}" Visibility="{Binding ShowGraph, Converter={StaticResource Show}}" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Margin="12,6,12,6" Visibility="{Binding Horizontal, Converter={StaticResource Show}}">
+                <TextBlock Text="{Binding FpsText}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" MinWidth="30"
+                           TextAlignment="Right" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" />
+                <TextBlock Text="FPS" Style="{StaticResource Name}" FontWeight="SemiBold" Margin="5,2,0,0" />
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowFrameTime, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <TextBlock Text="{Binding FrameTimeText}" Style="{StaticResource Number}" MinWidth="44" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowLow1, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <TextBlock Text="1%" Style="{StaticResource Name}" Margin="0,0,5,0" />
+                    <TextBlock Text="{Binding Low1Text}" Style="{StaticResource Number}" MinWidth="22" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowLow01, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <TextBlock Text="0.1%" Style="{StaticResource Name}" Margin="0,0,5,0" />
+                    <TextBlock Text="{Binding Low01Text}" Style="{StaticResource Number}" MinWidth="22" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowCpu, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <TextBlock Text="CPU" Style="{StaticResource Name}" Margin="0,0,5,0" />
+                    <TextBlock Text="{Binding CpuText}" Style="{StaticResource Number}" MinWidth="30" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowRam, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <TextBlock Text="RAM" Style="{StaticResource Name}" Margin="0,0,5,0" />
+                    <TextBlock Text="{Binding RamText}" Style="{StaticResource Number}" MinWidth="46" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowApi, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <TextBlock Text="{Binding ApiText}" Style="{StaticResource Number}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowGraph, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <ui:FrameGraph Width="84" Height="18" Values="{Binding Graph}" VerticalAlignment="Center" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

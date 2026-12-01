@@ -16,11 +16,13 @@ sealed class GameManager : IDisposable
     readonly BridgeService _bridge;
     readonly Config _cfg;
     readonly GameDetector _detector;
+    readonly bool _demo;
 
     public GameManager(BridgeService bridge, string dataDir, List<LibraryGame>? demoLibrary = null)
     {
         _bridge = bridge;
         _cfg = bridge.Config;
+        _demo = demoLibrary != null;
         Pcgw = new PcgwClient(Path.Combine(dataDir, "pcgw-cache.json"));
         SteamGridDb = new SteamGridDbClient(_cfg, Path.Combine(dataDir, "steamgriddb-cache.json"));
         _detector = new GameDetector(_cfg, watch: demoLibrary == null);
@@ -229,7 +231,10 @@ sealed class GameManager : IDisposable
         Changed?.Invoke();
     }
 
-    public void RescanLibrary() => Task.Run(_detector.RescanLibrary);
+    public void RescanLibrary()
+    {
+        if (!_demo) Task.Run(_detector.RescanLibrary);
+    }
 
     public void UnhideAll()
     {

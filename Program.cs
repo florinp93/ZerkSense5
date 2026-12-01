@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using ZerkSense5.Performance;
 using ZerkSense5.UI;
 
 namespace ZerkSense5;
@@ -23,9 +24,16 @@ static class Program
 
         var cfg = Config.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
 
-        if (args.Contains("--probe") || args.Contains("--selftest") || args.Contains("--games") || args.Contains("--capture") || args.Contains("--check-update") || args.Contains("--speaker-test") || args.Contains("--latency"))
+        if (args.Contains("--probe") || args.Contains("--selftest") || args.Contains("--games") || args.Contains("--capture") || args.Contains("--check-update") || args.Contains("--speaker-test") || args.Contains("--latency") || args.Contains("--perf"))
         {
             AttachConsole(-1);
+            if (args.Contains("--perf"))
+            {
+                var perfArgs = args.SkipWhile(a => a != "--perf").Skip(1).ToArray();
+                string? target = perfArgs.FirstOrDefault() is { } t && !t.Equals("all", StringComparison.OrdinalIgnoreCase) ? t : null;
+                int perfSeconds = perfArgs.Length > 1 && int.TryParse(perfArgs[1], out int ps) ? Math.Clamp(ps, 5, 3600) : target == null ? 10 : 60;
+                return PerfTest.Run(target, perfSeconds);
+            }
             if (args.Contains("--speaker-test")) return Diagnostics.SpeakerTest(cfg, 5);
             if (args.Contains("--latency"))
             {

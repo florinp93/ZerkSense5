@@ -17,7 +17,11 @@ sealed class App : Application
     PowerState? _lastPower;
     bool? _lastTouchpad, _lastGyro;
     bool _lowToast;
-    Hotkey? _hotkey;
+    Hotkey? _hotkey, _perfHotkey;
+    PerfOverlayController? _perf;
+    string? _launched;
+    bool _launchedSeen;
+    long _launchedAt;
     bool _exiting, _hintShown;
 
     readonly bool _demo;
@@ -56,10 +60,26 @@ sealed class App : Application
         {
             if (_service.Config.ShowOverlay) ShowOverlay(s);
         });
-        _hotkey = new Hotkey(Hotkey.Control | Hotkey.Alt, 'Z', () => ShowOverlay(_games.Current));
+        _hotkey = new Hotkey(Hotkey.Control | Hotkey.Alt, 'Z', () => ShowOverlay(_games.Current), "Ctrl+Alt+Z", "overlay");
+        var perf = new PerfOverlayController(_service.Config, _games, _demo);
+        _perf = perf;
+        _perfHotkey = new Hotkey(Hotkey.Control | Hotkey.Alt, 'F', perf.Toggle, "Ctrl+Alt+F", "performance overlay");
+        _service.Input.PerfOverlayToggled += () => Dispatcher.BeginInvoke(perf.Toggle);
+        _games.Changed += () => Dispatcher.BeginInvoke(() =>
+        {
+            perf.GameChanged();
+            WatchLaunched();
+        });
 
-        var vm = new MainViewModel(_service, _games, () => ShowOverlay(_games.Current));
+        var vm = new MainViewModel(_service, _games, () => ShowOverlay(_games.Current), perf);
         vm.SetupRequested += ShowSetup;
+        vm.GameStarting += key =>
+        {
+            _launched = key;
+            _launchedSeen = false;
+            _launchedAt = Environment.TickCount64;
+            if (_window != null) _window.WindowState = WindowState.Minimized;
+        };
         vm.UpdateFound += u =>
         {
             if (!Updater.CanInstall) _tray?.ShowInfo("Update available", $"Zerk Sense 5 {u.Version} is available. Click to open the app.");
@@ -156,6 +176,8 @@ sealed class App : Application
         vm.CloseFeature.Execute(null);
         await Shot("games-grid", () => { vm.PageIndex = 1; vm.GamesView = 0; });
         await Shot("games-list", () => vm.GamesView = 1);
+        await Shot("games-wide", () => { vm.GamesView = 0; vm.LibraryArt = 1; }, settleMs: 6000);
+        vm.LibraryArt = 0;
         await Shot("game-page", () => { vm.GamesView = 0; vm.OpenGame.Execute(vm.GameList.Skip(1).FirstOrDefault()); });
         await Shot("game-cover", () => vm.ToggleCoverPicker.Execute(null));
         await Shot("game-prompt-mod", () =>
@@ -163,14 +185,40 @@ sealed class App : Application
             vm.CloseGame.Execute(null);
             vm.OpenGame.Execute(vm.GameList.FirstOrDefault(g => g.Name.StartsWith("Sekiro")));
         }, settleMs: 5000);
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < 8; i++)
         {
             int section = i;
             await Shot("settings-" + section, () => { vm.PageIndex = 2; vm.SettingsSection = section; });
         }
+        await Shot("settings-7-full", () => { }, () => _window?.PerfSettingsPanel);
+        await Shot("settings-7-bar", () => { vm.PerfLayout = 1; vm.PerfPosition = 1; vm.PerfPreset = 2; vm.PerfBackground = 20; });
+        vm.PerfLayout = 0;
+        vm.PerfPosition = 0;
+        vm.PerfPreset = 1;
+        vm.PerfBackground = 60;
+        await Shot("perf-overlay", () => { if (_perf?.IsOn == false) _perf.Toggle(); }, () => _perf?.Visual);
         await Shot("overlay", () => ShowOverlay(_games?.Current), () => _overlay?.Content as FrameworkElement);
         await Shot("toast", () => _toast?.Pop("\uE945", "Charging · 85%"), () => _toast?.Content as FrameworkElement);
         ExitApp();
+    }
+
+    void WatchLaunched()
+    {
+        if (_launched == null || _window == null) return;
+        string? current = _games?.Current?.Game.Key;
+        if (current == _launched)
+        {
+            _launchedSeen = true;
+            return;
+        }
+        if (!_launchedSeen)
+        {
+            if (Environment.TickCount64 - _launchedAt > 180_000) _launched = null;
+            return;
+        }
+        _launched = null;
+        _launchedSeen = false;
+        WindowFocus.Bring(_window);
     }
 
     void NoticeChanges()
@@ -243,6 +291,8 @@ sealed class App : Application
     {
         _exiting = true;
         _hotkey?.Dispose();
+        _perfHotkey?.Dispose();
+        _perf?.Dispose();
         _games?.Dispose();
         _overlay?.Close();
         _toast?.Close();

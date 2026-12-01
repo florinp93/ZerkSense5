@@ -56,6 +56,20 @@ sealed class GameListItem : INotifyPropertyChanged
 
     public bool HasCover => _cover != null;
 
+    ImageSource? _wide;
+
+    public ImageSource? Wide
+    {
+        get => _wide;
+        set
+        {
+            _wide = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Wide)));
+        }
+    }
+
+    public bool WideLoaded { get; set; }
+
     public ImageSource? Icon
     {
         get => _icon;
@@ -172,10 +186,14 @@ partial class MainViewModel
         string? keep = select ?? _selected?.Key ?? _games.Current?.Game.Key;
         var running = _games.Current?.Game.Key;
         var items = new Dictionary<string, GameListItem>();
+        var installed = _games.Library.Select(g => g.Key).ToHashSet();
         lock (_cfg.Games)
             foreach (var (key, p) in _cfg.Games)
+            {
+                if (key != running && !installed.Contains(key) && !(p.ExePath is { Length: > 0 } exe && File.Exists(exe))) continue;
                 items[key] = new GameListItem(key, p.Name, p.Source,
                     key.StartsWith("steam:") && int.TryParse(key[6..], out int id) ? id : null, p.ExePath, p.LastPlayed, key == running);
+            }
         if (_cfg.ShowInstalledGames)
             foreach (var g in _games.Library)
             {
@@ -216,6 +234,14 @@ partial class MainViewModel
         item.Cover = await CoverForAsync(item.Key, item.Name, item.SteamAppId, null);
         item.Icon = await GameArt.IconAsync(exe) ?? item.Cover;
         if (item.Key == _selected?.Key) Notify(nameof(SelectedIcon));
+        if (_cfg.LibraryArt == 1) await LoadWideAsync(item);
+    }
+
+    async Task LoadWideAsync(GameListItem item)
+    {
+        if (item.WideLoaded) return;
+        item.WideLoaded = true;
+        item.Wide = await WideForAsync(item.Key, item.Name, item.SteamAppId ?? _games.Library.FirstOrDefault(g => g.Key == item.Key)?.SteamAppId);
     }
 
     void Select(GameListItem? item)
@@ -223,10 +249,13 @@ partial class MainViewModel
         _selected = item;
         _selectedPcgw = null;
         _selectedCover = null;
+        _selectedWide = null;
         _matching = false;
         MatchResults.Clear();
         PickingCover = false;
         CoverResults.Clear();
+        LaunchError = "";
+        CoverFileError = "";
         RefreshGames();
         if (item != null) _ = LoadSelectedAsync(refresh: false);
     }
@@ -266,6 +295,12 @@ partial class MainViewModel
         _selectedCover = cover;
         Notify(nameof(SelectedCover));
         Notify(nameof(HasCover));
+        var wide = await WideForAsync(item.Key, item.Name, appId);
+        if (_selected?.Key != item.Key) return;
+        if (wide != null && item.Wide == null) item.Wide = wide;
+        _selectedWide = wide;
+        Notify(nameof(SelectedWide));
+        Notify(nameof(HasSelectedWide));
     }
 
     async Task SearchAsync()
@@ -300,7 +335,7 @@ partial class MainViewModel
                  {
                      nameof(SelectedGame), nameof(HasSelection), nameof(SelectedName), nameof(SelectedSource), nameof(SelectedIcon),
                      nameof(SelectedRows), nameof(SelectedPcgwUrl), nameof(HasSelectedPcgw), nameof(SelectedVerdict),
-                     nameof(MatchText), nameof(IsAutoMatch), nameof(Matching), nameof(SelectedCover), nameof(HasCover),
+                     nameof(MatchText), nameof(IsAutoMatch), nameof(Matching), nameof(SelectedCover), nameof(HasCover), nameof(SelectedWide), nameof(HasSelectedWide),
                      nameof(HasPromptMod), nameof(PromptModText), nameof(PromptModLinks), nameof(PromptModTitle),
                      nameof(ProfileMode), nameof(OverrideHaptics), nameof(ProfileHaptics), nameof(ProfileHapticsText),
                      nameof(OverrideTriggers), nameof(ProfileTriggers), nameof(ProfileTriggersText), nameof(OverrideLightbar),
@@ -312,6 +347,7 @@ partial class MainViewModel
             Notify(p);
         TriggerLab?.SelectedGameChanged();
         NotifyShell();
+        NotifyLaunch();
     }
 
     GameSession? S => _games.Current;
@@ -362,6 +398,9 @@ partial class MainViewModel
     public ImageSource? SelectedIcon => _selected?.Icon;
     public ImageSource? SelectedCover => _selectedCover;
     public bool HasCover => _selectedCover != null;
+    ImageSource? _selectedWide;
+    public ImageSource? SelectedWide => _selectedWide;
+    public bool HasSelectedWide => _selectedWide != null;
     public string SelectedVerdict => _selected == null ? "" : _selectedLookingUp && SelectedPcgw == null ? "Looking up PCGamingWiki…" : Verdict.For(SelectedPcgw).Summary;
     public string SelectedPcgwUrl => SelectedPcgw?.Url ?? "";
     public bool HasSelectedPcgw => SelectedPcgw != null;

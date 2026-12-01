@@ -44,10 +44,40 @@ partial class MainViewModel
     {
         PickingCover = !_pickingCover;
         if (!_pickingCover || _selected == null) return;
-        CoverQuery = _selected.Name;
-        _ = SearchCoversAsync();
+        OpenPicker(_cfg.LibraryArt);
     });
     ICommand? _toggleCoverPicker;
+
+    int _artKind;
+
+    public bool PickingWide => _artKind == 1;
+    public double ChoiceWidth => PickingWide ? 192 : 96;
+    public double ChoiceHeight => PickingWide ? 108 : 144;
+    public string PickerTitle => PickingWide ? "16:9 art" : "Cover art";
+    public string PickerHint => PickingWide
+        ? "Shown when the library uses 16:9 art. Use an image from this PC, or search SteamGridDB."
+        : "Use an image from this PC, or search SteamGridDB. Tall images (2:3) fit best.";
+
+    public int ArtKind
+    {
+        get => _artKind;
+        set
+        {
+            if (_artKind == value) return;
+            OpenPicker(value);
+        }
+    }
+
+    void OpenPicker(int kind)
+    {
+        _artKind = kind;
+        foreach (var p in new[] { nameof(ArtKind), nameof(PickingWide), nameof(ChoiceWidth), nameof(ChoiceHeight), nameof(PickerTitle), nameof(PickerHint), nameof(HasCustomCover) }) Notify(p);
+        CoverFileError = "";
+        if (!_pickingCover) PickingCover = true;
+        if (_selected == null) return;
+        CoverQuery = _selected.Name;
+        _ = SearchCoversAsync();
+    }
 
     public ICommand SearchCovers => _searchCovers ??= new Relay(async _ => await SearchCoversAsync());
     ICommand? _searchCovers;
@@ -60,6 +90,40 @@ partial class MainViewModel
 
     public ICommand AutoCover => _autoCover ??= new Relay(async _ => await SetCoverAsync(null));
     ICommand? _autoCover;
+
+    public ICommand BrowseCover => _browseCover ??= new Relay(async _ =>
+    {
+        if (_selected == null) return;
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = PickingWide ? $"Choose 16:9 art for {_selected.Name}" : $"Choose a cover for {_selected.Name}",
+            Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp|All files|*.*",
+        };
+        if (dlg.ShowDialog() != true) return;
+        if (GameArt.ImportCover(dlg.FileName) is not { } url)
+        {
+            CoverFileError = "That file couldn't be opened as an image. PNG and JPG always work.";
+            return;
+        }
+        CoverFileError = "";
+        await SetCoverAsync(url);
+    });
+    ICommand? _browseCover;
+
+    string _coverFileError = "";
+
+    public string CoverFileError
+    {
+        get => _coverFileError;
+        set
+        {
+            _coverFileError = value;
+            Notify();
+            Notify(nameof(HasCoverFileError));
+        }
+    }
+
+    public bool HasCoverFileError => _coverFileError.Length > 0;
 
     public ICommand OpenCoverSettings => _openCoverSettings ??= new Relay(_ =>
     {
@@ -75,7 +139,7 @@ partial class MainViewModel
     public bool SteamGridDbConfigured => _games.SteamGridDb.Configured;
     public bool NoCoverResults => SteamGridDbConfigured && !_coverSearching && CoverResults.Count == 0;
     public bool HasCoverGames => CoverGames.Count > 1;
-    public bool HasCustomCover => _selected != null && _games.ExistingProfile(_selected.Key)?.CoverUrl != null;
+    public bool HasCustomCover => _selected != null && _games.ExistingProfile(_selected.Key) is { } p && (PickingWide ? p.WideUrl : p.CoverUrl) != null;
 
     public bool PickingCover
     {
@@ -195,7 +259,7 @@ partial class MainViewModel
         int load = ++_coverLoad;
         CoverSearching = true;
         CoverResults.Clear();
-        var covers = await _games.SteamGridDb.CoversAsync(game.Id);
+        var covers = await _games.SteamGridDb.CoversAsync(game.Id, PickingWide);
         if (load != _coverLoad) return;
         foreach (var cover in covers.Take(24))
         {
@@ -212,10 +276,24 @@ partial class MainViewModel
     {
         var item = _selected;
         if (item == null || EditProfile is not { } profile) return;
-        profile.CoverUrl = url;
+        bool wide = PickingWide;
+        if (wide) profile.WideUrl = url;
+        else profile.CoverUrl = url;
         _games.ProfileEdited(profile);
         PickingCover = false;
-        Log.Info(url == null ? $"{item.Name} uses its automatic cover" : $"Picked a cover for {item.Name}");
+        string what = wide ? "16:9 art" : "cover";
+        Log.Info(url == null ? $"{item.Name} uses its automatic {what}" : url.StartsWith("file:") ? $"Set the {what} from a file for {item.Name}" : $"Picked the {what} for {item.Name}");
+        if (wide)
+        {
+            var art = await WideForAsync(item.Key, item.Name, item.SteamAppId);
+            item.Wide = art;
+            if (_selected?.Key != item.Key) return;
+            _selectedWide = art;
+            Notify(nameof(SelectedWide));
+            Notify(nameof(HasSelectedWide));
+            Notify(nameof(HasCustomCover));
+            return;
+        }
         var cover = await CoverForAsync(item.Key, item.Name, item.SteamAppId, _selectedPcgw?.CoverUrl);
         item.Cover = cover;
         if (_selected?.Key != item.Key) return;
@@ -231,5 +309,13 @@ partial class MainViewModel
         if (steamAppId != null && await GameArt.CoverAsync(steamAppId, null) is { } steam) return steam;
         if (await _games.SteamGridDb.AutoCoverAsync(key, name) is { } auto && await GameArt.UrlAsync(auto) is { } grid) return grid;
         return string.IsNullOrEmpty(pcgwUrl) ? null : await GameArt.CoverAsync(null, pcgwUrl);
+    }
+
+    async Task<ImageSource?> WideForAsync(string key, string name, int? steamAppId)
+    {
+        if (_games.ExistingProfile(key)?.WideUrl is { Length: > 0 } url && await GameArt.UrlAsync(url) is { } picked) return picked;
+        if (steamAppId is int id && await GameArt.SteamWideAsync(id) is { } steam) return steam;
+        if (await _games.SteamGridDb.AutoCoverAsync(key, name, wide: true) is { } auto && await GameArt.UrlAsync(auto) is { } grid) return grid;
+        return null;
     }
 }
