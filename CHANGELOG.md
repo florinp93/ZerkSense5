@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Performance overlay: GPU usage (the busiest part of the graphics card, as Task Manager shows it) and video memory in use out of the card's total. Both work with any GPU.
+
+### Fixed
+- The performance overlay no longer re-asserts itself on top of the game every second and redraws 4 times a second instead of 10, which could cause small stutters and upset G-Sync or FreeSync in borderless games.
+
 ## [0.11.0-alpha.1] - 2026-12-01
 
 ### Added

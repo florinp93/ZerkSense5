@@ -24,7 +24,7 @@ sealed class PerfOverlayWindow : Window
     readonly Config _cfg;
     readonly bool _demo;
     readonly PerfOverlayModel _model = new();
-    readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly Stopwatch _clock = Stopwatch.StartNew();
     int? _game;
     int _tick;
@@ -94,15 +94,14 @@ sealed class PerfOverlayWindow : Window
     void Tick()
     {
         _tick++;
-        if (_tick % 10 == 0)
+        if (_tick % 4 == 0)
         {
             Retarget();
             Place();
-            Topmost = false;
-            Topmost = true;
         }
-        Last = _demo ? PerfSnapshot.Sample(_clock.Elapsed.TotalSeconds) : _monitor.Snapshot();
-        _model.Update(Last, numbers: _tick % 3 == 1);
+        bool gpu = _cfg.PerfMetrics.Contains(PerfMetric.Gpu) || _cfg.PerfMetrics.Contains(PerfMetric.Vram);
+        Last = _demo ? PerfSnapshot.Sample(_clock.Elapsed.TotalSeconds) : _monitor.Snapshot(gpu);
+        _model.Update(Last, numbers: true);
     }
 
     void Retarget()
@@ -138,8 +137,10 @@ sealed class PerfOverlayWindow : Window
             bottom = SystemParameters.PrimaryScreenHeight;
         }
         bool rightSide = _cfg.PerfPosition is 1 or 3, lower = _cfg.PerfPosition is 2 or 3;
-        Left = rightSide ? right - ActualWidth - Inset : left + Inset;
-        Top = lower ? bottom - ActualHeight - Inset : top + Inset;
+        double x = Math.Round(rightSide ? right - ActualWidth - Inset : left + Inset);
+        double y = Math.Round(lower ? bottom - ActualHeight - Inset : top + Inset);
+        if (Math.Abs(Left - x) >= 1) Left = x;
+        if (Math.Abs(Top - y) >= 1) Top = y;
     }
 }
 

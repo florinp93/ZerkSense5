@@ -1952,7 +1952,7 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <TextBlock Text="GPU load, temperatures and power come in a later version." Style="{StaticResource Hint}" Margin="0,8,0,0" />
+                                    <TextBlock Text="GPU temperature and power come in a later version." Style="{StaticResource Hint}" Margin="0,8,0,0" />
                                 </StackPanel>
                             </Border>
 

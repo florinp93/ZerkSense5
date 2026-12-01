@@ -13,7 +13,10 @@ sealed record PerfSnapshot(
     double[] Graph,
     double CpuPercent,
     double RamUsedGb,
-    double RamTotalGb)
+    double RamTotalGb,
+    double? GpuPercent,
+    double VramUsedGb,
+    double VramTotalGb)
 {
     public const double GraphSeconds = 2;
 
@@ -33,7 +36,7 @@ sealed record PerfSnapshot(
         }
         double fps = 144 + Math.Sin(seconds * 0.9) * 2.5;
         return new PerfSnapshot(true, fps, 1000 / fps, 118 + Math.Sin(seconds * 0.3) * 3, 96 + Math.Sin(seconds * 0.2) * 4,
-            GraphicsApi.Dx12, graph, 34 + Math.Sin(seconds * 0.7) * 5, 12.4, 31.9);
+            GraphicsApi.Dx12, graph, 34 + Math.Sin(seconds * 0.7) * 5, 12.4, 31.9, 97 + Math.Sin(seconds * 0.5) * 2, 9.8, 16);
     }
 
     static double Noise(long n)
@@ -73,6 +76,7 @@ sealed class PerfMonitor : IDisposable
     volatile int _target;
     PresentRuntime? _runtime;
     FrameTracker? _tracker;
+    readonly GpuCounters _gpu = new();
     bool _failed;
 
     long _cpuIdle, _cpuTotal, _cpuSampled;
@@ -143,10 +147,11 @@ sealed class PerfMonitor : IDisposable
         }
     }
 
-    public PerfSnapshot Snapshot()
+    public PerfSnapshot Snapshot(bool gpu)
     {
         long now = Stopwatch.GetTimestamp();
         var (cpu, ramUsed, ramTotal) = System();
+        var (gpuPercent, vramUsed, vramTotal) = gpu ? _gpu.Read() : (null, 0, 0);
         List<(long t, float ms, ulong swap)> recent;
         PresentRuntime? runtime;
         lock (_lock)
@@ -163,7 +168,7 @@ sealed class PerfMonitor : IDisposable
 
         var api = runtime is { } r ? Api(_target, r) : null;
         if (recent.Count == 0 || now - recent[^1].t > Frequency)
-            return new PerfSnapshot(false, 0, 0, 0, 0, api, [], cpu, ramUsed, ramTotal);
+            return new PerfSnapshot(false, 0, 0, 0, 0, api, [], cpu, ramUsed, ramTotal, gpuPercent, vramUsed, vramTotal);
 
         long end = recent[^1].t;
         ulong main = recent.Where(f => f.t >= end - (long)(WindowSeconds * Frequency)).GroupBy(f => f.swap).MaxBy(g => g.Count())!.Key;
@@ -172,7 +177,7 @@ sealed class PerfMonitor : IDisposable
         var lows = FrameStats.From(frames.Select(f => (double)f.ms).ToArray());
         double average = window.Average();
         var graph = frames.Where(f => f.t >= end - (long)(PerfSnapshot.GraphSeconds * Frequency)).Select(f => (double)f.ms).ToArray();
-        return new PerfSnapshot(true, 1000 / average, average, lows.Low1Fps, lows.Low01Fps, api, graph, cpu, ramUsed, ramTotal);
+        return new PerfSnapshot(true, 1000 / average, average, lows.Low1Fps, lows.Low01Fps, api, graph, cpu, ramUsed, ramTotal, gpuPercent, vramUsed, vramTotal);
     }
 
     GraphicsApi Api(int pid, PresentRuntime runtime)
@@ -218,5 +223,9 @@ sealed class PerfMonitor : IDisposable
         return (_cpuPercent, (mem.TotalPhys - mem.AvailPhys) / gb, mem.TotalPhys / gb);
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        _gpu.Dispose();
+    }
 }

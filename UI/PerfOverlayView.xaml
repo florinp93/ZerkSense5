@@ -52,6 +52,14 @@
                         <TextBlock Text="0.1% low" Style="{StaticResource Name}" />
                         <TextBlock Text="{Binding Low01Text}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
                     </Grid>
+                    <Grid Style="{StaticResource Line}" Visibility="{Binding ShowGpu, Converter={StaticResource Show}}">
+                        <TextBlock Text="GPU" Style="{StaticResource Name}" />
+                        <TextBlock Text="{Binding GpuText}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Style="{StaticResource Line}" Visibility="{Binding ShowVram, Converter={StaticResource Show}}">
+                        <TextBlock Text="VRAM" Style="{StaticResource Name}" />
+                        <TextBlock Text="{Binding VramText}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
+                    </Grid>
                     <Grid Style="{StaticResource Line}" Visibility="{Binding ShowCpu, Converter={StaticResource Show}}">
                         <TextBlock Text="CPU" Style="{StaticResource Name}" />
                         <TextBlock Text="{Binding CpuText}" Style="{StaticResource Number}" HorizontalAlignment="Right" />
@@ -85,6 +93,16 @@
                     <Border Style="{StaticResource Dot}" />
                     <TextBlock Text="0.1%" Style="{StaticResource Name}" Margin="0,0,5,0" />
                     <TextBlock Text="{Binding Low01Text}" Style="{StaticResource Number}" MinWidth="22" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowGpu, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <TextBlock Text="GPU" Style="{StaticResource Name}" Margin="0,0,5,0" />
+                    <TextBlock Text="{Binding GpuText}" Style="{StaticResource Number}" MinWidth="30" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowVram, Converter={StaticResource Show}}">
+                    <Border Style="{StaticResource Dot}" />
+                    <TextBlock Text="VRAM" Style="{StaticResource Name}" Margin="0,0,5,0" />
+                    <TextBlock Text="{Binding VramText}" Style="{StaticResource Number}" MinWidth="72" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Visibility="{Binding ShowCpu, Converter={StaticResource Show}}">
                     <Border Style="{StaticResource Dot}" />

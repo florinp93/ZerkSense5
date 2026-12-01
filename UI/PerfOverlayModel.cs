@@ -27,15 +27,19 @@ sealed class PerfOverlayModel : INotifyPropertyChanged
     public bool ShowLow01 { get; private set; }
     public bool ShowGraph { get; private set; }
     public bool ShowApi { get; private set; }
+    public bool ShowGpu { get; private set; }
+    public bool ShowVram { get; private set; }
     public bool ShowCpu { get; private set; }
     public bool ShowRam { get; private set; }
-    public bool ShowDetails => ShowFrameTime || ShowLow1 || ShowLow01 || ShowApi || ShowCpu || ShowRam;
+    public bool ShowDetails => ShowFrameTime || ShowLow1 || ShowLow01 || ShowApi || ShowGpu || ShowVram || ShowCpu || ShowRam;
 
     public string FpsText { get; private set; } = Empty;
     public string FrameTimeText { get; private set; } = Empty;
     public string Low1Text { get; private set; } = Empty;
     public string Low01Text { get; private set; } = Empty;
     public string ApiText { get; private set; } = Empty;
+    public string GpuText { get; private set; } = Empty;
+    public string VramText { get; private set; } = Empty;
     public string CpuText { get; private set; } = Empty;
     public string RamText { get; private set; } = Empty;
     public double[] Graph { get; private set; } = [];
@@ -54,6 +58,8 @@ sealed class PerfOverlayModel : INotifyPropertyChanged
         ShowLow01 = on.Contains(PerfMetric.Low01);
         ShowGraph = on.Contains(PerfMetric.Graph);
         ShowApi = on.Contains(PerfMetric.Api);
+        ShowGpu = on.Contains(PerfMetric.Gpu);
+        ShowVram = on.Contains(PerfMetric.Vram);
         ShowCpu = on.Contains(PerfMetric.Cpu);
         ShowRam = on.Contains(PerfMetric.Ram);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
@@ -70,6 +76,10 @@ sealed class PerfOverlayModel : INotifyPropertyChanged
             Low1Text = s.HasFrames ? Math.Round(s.Low1Fps).ToString("0", c) : Empty;
             Low01Text = s.HasFrames ? Math.Round(s.Low01Fps).ToString("0", c) : Empty;
             ApiText = s.Api?.Short ?? Empty;
+            GpuText = s.GpuPercent is { } gpu ? gpu.ToString("0", c) + "%" : Empty;
+            VramText = s.VramUsedGb <= 0 ? Empty
+                : s.VramTotalGb > 0 ? $"{s.VramUsedGb.ToString("0.0", c)} / {s.VramTotalGb.ToString("0", c)} GB"
+                : s.VramUsedGb.ToString("0.0", c) + " GB";
             CpuText = s.CpuPercent.ToString("0", c) + "%";
             RamText = s.RamTotalGb > 0 ? s.RamUsedGb.ToString("0.0", c) + " GB" : Empty;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
