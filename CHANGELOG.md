@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.0-alpha.1] - 2026-12-01
 
 ### Added
 - Performance overlay: frame rate over the game, with frame time, 1% and 0.1% lows, a frame time graph, graphics API, CPU usage and memory to switch on as wanted. The graphics API names the exact version: DirectX 8, 9, 10, 11 or 12, Vulkan, OpenGL or DirectDraw, and shows translation layers such as DXVK as "DX11 on VK". It shows when a game starts if turned on, and Ctrl+Alt+F or a controller binding shows or hides it any time. It reads Windows' own frame events, so nothing is loaded into the game.
@@ -18,9 +18,6 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - Uninstalled games leave the library. Games you've played stay listed only while they're installed or their .exe still exists; their settings are kept in case they come back. The library is also checked again when you switch back to the app.
 - Not a game is now Remove from library in the right-click menu. Removed games can be shown again from Settings, Game library.
-
-### Removed
-- Controller navigation of the main window. Controller support moves to the coming full-screen mode, which is built for it.
 
 ## [0.10.0-alpha.1] - 2026-11-29
 
@@ -123,6 +120,7 @@ First public pre-release.
 - A DualSense Edge is presented as a regular DualSense.
 - Covers are shown for Steam games only.
 
+[0.11.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.11.0-alpha.1
 [0.9.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.9.0-alpha.1
 [0.8.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.8.0-alpha.1
 [0.7.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.7.0-alpha.1

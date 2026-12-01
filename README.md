@@ -56,6 +56,12 @@ For games that support the PlayStation 4 controller but not the DualSense, it ca
 - **Guided setup:** if usbip-win2 or HidHide is missing, the app offers to download the official installer from GitHub, checks it, and runs it.
 - **Automatic updates:** new releases are found on GitHub; one click downloads, verifies and installs them.
 
+## Performance overlay
+
+![Performance overlay: frame rate, frame times, lows, graphics API, CPU and memory over the game](docs/images/perf-overlay.jpg)
+
+Turn it on in Settings, Performance overlay, or press Ctrl+Alt+F in any game. Pick a set (Minimal, Standard, Detailed) or switch single readings on and off, then choose the corner, panel or bar layout, size and background; the settings page previews it live. The overlay reads Windows' own frame events, so it works with DirectX, Vulkan and OpenGL games without loading anything into them. It can't appear over exclusive-fullscreen games.
+
 ## Screenshots
 
 | Games | Overlay |
