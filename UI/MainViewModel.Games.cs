@@ -9,6 +9,8 @@ using ZerkSense5.Games;
 
 namespace ZerkSense5.UI;
 
+sealed record GameRow(IReadOnlyList<GameListItem> Games);
+
 sealed class GameListItem : INotifyPropertyChanged
 {
     ImageSource? _icon;
@@ -34,12 +36,28 @@ sealed class GameListItem : INotifyPropertyChanged
     public string? Exe { get; }
     public DateTime LastPlayed { get; }
     public bool Running { get; }
-    public bool Favorite { get; set; }
+    bool _favorite;
+
+    public bool Favorite
+    {
+        get => _favorite;
+        set
+        {
+            if (_favorite == value) return;
+            _favorite = value;
+            Changed(nameof(Favorite));
+            Changed(nameof(FavoriteMenuText));
+        }
+    }
+
     public string FavoriteMenuText => Favorite ? "Remove from favorites" : "Add to favorites";
     public bool Installed { get; }
     public bool CanInstall => !Installed && SteamAppId != null && _download == null;
     public string ActionText => Installed ? "Play" : "Install";
     public string ActionGlyph => Installed ? "" : "";
+    public bool SameAs(GameListItem other) =>
+        Name == other.Name && Source == other.Source && SteamAppId == other.SteamAppId && Exe == other.Exe && LastPlayed == other.LastPlayed && Running == other.Running && Installed == other.Installed;
+
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
     public bool HasIcon => _icon != null;
 
@@ -288,12 +306,22 @@ partial class MainViewModel
             .ToList();
 
         var downloads = _games.Steam.State.Downloads.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
-        GameList.Clear();
+        var current = GameList.ToDictionary(i => i.Key);
+        var list = new List<GameListItem>(ordered.Count);
         foreach (var item in ordered)
         {
-            item.Download = downloads.GetValueOrDefault(item.Key);
-            GameList.Add(item);
-            _ = LoadIconAsync(item);
+            bool reuse = current.TryGetValue(item.Key, out var old) && old.SameAs(item);
+            var use = reuse ? old! : item;
+            use.Favorite = item.Favorite;
+            use.Download = downloads.GetValueOrDefault(use.Key);
+            list.Add(use);
+            if (!reuse) _ = LoadIconAsync(use);
+        }
+        if (!list.SequenceEqual(GameList))
+        {
+            GameList.Clear();
+            foreach (var item in list) GameList.Add(item);
+            UpdateGameRows(force: true);
         }
         string? want = running ?? keep;
         var next = GameList.FirstOrDefault(i => i.Key == want) ?? GameList.FirstOrDefault(i => i.Key == keep) ?? GameList.FirstOrDefault();

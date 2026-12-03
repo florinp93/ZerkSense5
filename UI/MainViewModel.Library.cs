@@ -98,6 +98,28 @@ partial class MainViewModel
     void NotifyTiles()
     {
         foreach (var p in new[] { nameof(LibraryArt), nameof(WideArt), nameof(CoverArt), nameof(LibraryTileSize), nameof(TileWidth), nameof(TileHeight) }) Notify(p);
+        UpdateGameRows(force: false);
+    }
+
+    double _libraryWidth;
+    int _rowColumns;
+
+    public IReadOnlyList<GameRow> GameRows { get; private set; } = [];
+
+    public void SetLibraryWidth(double width)
+    {
+        if (width <= 0) return;
+        _libraryWidth = width;
+        UpdateGameRows(force: false);
+    }
+
+    void UpdateGameRows(bool force)
+    {
+        int columns = Math.Max(1, (int)((_libraryWidth + 0.5) / (TileWidth + 14)));
+        if (!force && columns == _rowColumns) return;
+        _rowColumns = columns;
+        GameRows = GameList.Chunk(columns).Select(c => new GameRow(c)).ToList();
+        Notify(nameof(GameRows));
     }
 
     long _lastActivatedScan;

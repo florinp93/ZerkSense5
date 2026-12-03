@@ -20,6 +20,8 @@ sealed record StoreDownload(string Key, int AppId, string Name, DownloadStage St
     public double Progress => Total > 0 ? Math.Clamp((double)Done / Total, 0, 1) : 0;
     public int Percent => (int)Math.Floor(Progress * 100);
 
+    public string PercentText => Total > 0 ? $"{Percent}%" : "";
+
     public string StageText => Stage switch
     {
         DownloadStage.Queued => "Queued",
@@ -33,9 +35,11 @@ sealed record StoreDownload(string Key, int AppId, string Name, DownloadStage St
 
     public string SizeText => Total > 0 ? $"{Bytes(Done)} of {Bytes(Total)}" : "";
 
-    public string ShortLine => $"{StageText} {Percent}%";
+    string Head => Total > 0 ? $"{StageText} {Percent}%" : StageText;
 
-    public string Line => string.Join(" · ", new[] { $"{StageText} {Percent}%", SpeedText, SizeText }.Where(s => s.Length > 0));
+    public string ShortLine => Head;
+
+    public string Line => string.Join(" · ", new[] { Head, SpeedText, SizeText }.Where(s => s.Length > 0));
 
     public static string Bytes(double bytes) => bytes switch
     {

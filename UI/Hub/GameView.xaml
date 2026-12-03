@@ -71,7 +71,7 @@
                         <TextBlock Text="{Binding Download.SpeedText}" Style="{StaticResource HBody}" HorizontalAlignment="Right" />
                     </Grid>
                     <Grid Margin="0,10,0,0">
-                        <TextBlock Text="{Binding Download.Percent, StringFormat={}{0}%}" Style="{StaticResource HDisplayText}" FontSize="48" />
+                        <TextBlock Text="{Binding Download.PercentText}" Style="{StaticResource HDisplayText}" FontSize="48" />
                         <TextBlock Text="{Binding Download.SizeText}" Style="{StaticResource HBodyDim}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,8" />
                     </Grid>
                     <ProgressBar Style="{StaticResource HProgress}" Height="12" Margin="0,12,0,0" Value="{Binding DownloadProgress, Mode=OneWay}" />

@@ -25,6 +25,8 @@ partial class MainWindow : Window
             SteamGridDbKeyBox.PasswordChanged += (_, _) => vm.SteamGridDbKey = SteamGridDbKeyBox.Password;
             Activated += (_, _) => vm.WindowActivated();
             vm.InstallDriveRequested += (item, choice) => ShowInstallMenu(vm, item, choice);
+            GameGrid.SizeChanged += (_, e) => vm.SetLibraryWidth(e.NewSize.Width - SystemParameters.VerticalScrollBarWidth);
+            vm.SetLibraryWidth(GameGrid.ActualWidth - SystemParameters.VerticalScrollBarWidth);
             PreviewMouseWheel += (_, e) =>
             {
                 if (!vm.ShowLibrary || !vm.GridView || (Keyboard.Modifiers & ModifierKeys.Control) == 0) return;

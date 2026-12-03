@@ -255,6 +255,27 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="VirtualRows" TargetType="ItemsControl">
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+            <Setter Property="VirtualizingPanel.CacheLengthUnit" Value="Page" />
+            <Setter Property="VirtualizingPanel.CacheLength" Value="1,1" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="True" Padding="0,0,0,20">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="CoverButton" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{StaticResource Text}" />
@@ -566,80 +587,82 @@
                 </StackPanel>
                 <TextBlock Grid.Row="1" Text="No games found. Use Add game to pick a game's .exe, or add a games folder in Settings." Style="{StaticResource Hint}" FontSize="13"
                            Visibility="{Binding HasGames, Converter={StaticResource Hidden}}" />
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding GridView, Converter={StaticResource Visible}}">
-                    <ItemsControl ItemsSource="{Binding GameList}" Margin="0,0,0,20">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource CoverButton}" Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        AutomationProperties.Name="{Binding Name}" Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
-                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" ContextMenu="{StaticResource GameMenu}">
-                                    <StackPanel>
-                                        <Border Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                Height="{Binding DataContext.TileHeight, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CornerRadius="8" Background="{StaticResource Card}" ClipToBounds="True">
-                                            <Grid>
-                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10">
-                                                    <Image Source="{Binding Icon}" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                    <TextBlock Text="{Binding Initial}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource Faint}" HorizontalAlignment="Center"
-                                                               Visibility="{Binding HasIcon, Converter={StaticResource Hidden}}" />
-                                                </StackPanel>
-                                                <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
-                                                       Visibility="{Binding DataContext.CoverArt, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
-                                                <Image Source="{Binding Wide}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
-                                                       Visibility="{Binding DataContext.WideArt, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
-                                                <Border Background="{StaticResource Accent}" CornerRadius="9" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
-                                                        Visibility="{Binding Running, Converter={StaticResource Visible}}">
-                                                    <TextBlock Text="Playing" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" />
+                <ItemsControl x:Name="GameGrid" Grid.Row="1" ItemsSource="{Binding GameRows}" Style="{StaticResource VirtualRows}" Visibility="{Binding GridView, Converter={StaticResource Visible}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <ItemsControl ItemsSource="{Binding Games}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource CoverButton}" Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                AutomationProperties.Name="{Binding Name}" Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" ContextMenu="{StaticResource GameMenu}">
+                                            <StackPanel>
+                                                <Border Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        Height="{Binding DataContext.TileHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CornerRadius="8" Background="{StaticResource Card}" ClipToBounds="True">
+                                                    <Grid>
+                                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10">
+                                                            <Image Source="{Binding Icon}" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                            <TextBlock Text="{Binding Initial}" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource Faint}" HorizontalAlignment="Center"
+                                                                       Visibility="{Binding HasIcon, Converter={StaticResource Hidden}}" />
+                                                        </StackPanel>
+                                                        <Image Source="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                                                               Visibility="{Binding DataContext.CoverArt, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
+                                                        <Image Source="{Binding Wide}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"
+                                                               Visibility="{Binding DataContext.WideArt, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
+                                                        <Border Background="{StaticResource Accent}" CornerRadius="9" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
+                                                                Visibility="{Binding Running, Converter={StaticResource Visible}}">
+                                                            <TextBlock Text="Playing" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" />
+                                                        </Border>
+                                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Scrim}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
+                                                                ToolTip="Not installed" Visibility="{Binding CanInstall, Converter={StaticResource Visible}}">
+                                                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <Grid VerticalAlignment="Bottom" Height="6" Margin="8" Visibility="{Binding IsDownloading, Converter={StaticResource Visible}}">
+                                                            <Border CornerRadius="3" Background="{StaticResource Scrim}" />
+                                                            <ProgressBar Style="{StaticResource DownloadBar}" Value="{Binding DownloadProgress, Mode=OneWay}" />
+                                                        </Grid>
+                                                        <Button Style="{StaticResource TilePlay}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10" ToolTip="{Binding ActionText}"
+                                                                Command="{Binding DataContext.Play, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                                    </Grid>
                                                 </Border>
-                                                <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Scrim}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
-                                                        ToolTip="Not installed" Visibility="{Binding CanInstall, Converter={StaticResource Visible}}">
-                                                    <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <Grid VerticalAlignment="Bottom" Height="6" Margin="8" Visibility="{Binding IsDownloading, Converter={StaticResource Visible}}">
-                                                    <Border CornerRadius="3" Background="{StaticResource Scrim}" />
-                                                    <ProgressBar Style="{StaticResource DownloadBar}" Value="{Binding DownloadProgress, Mode=OneWay}" />
-                                                </Grid>
-                                                <Button Style="{StaticResource TilePlay}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10" ToolTip="{Binding ActionText}"
-                                                        Command="{Binding DataContext.Play, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                            </Grid>
-                                        </Border>
-                                        <TextBlock Text="{Binding Name}" FontSize="13" Margin="2,8,2,0" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource Subtext}" Margin="2,2,2,0" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding ListView, Converter={StaticResource Visible}}">
-                    <ItemsControl ItemsSource="{Binding GameList}" Margin="0,0,0,20">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource RowButton}" AutomationProperties.Name="{Binding Name}" Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
-                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" ContextMenu="{StaticResource GameMenu}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="24" /></Grid.ColumnDefinitions>
-                                        <Border Width="34" Height="34" CornerRadius="7" Background="{StaticResource Wash}" Margin="0,0,14,0" ClipToBounds="True">
-                                            <Grid>
-                                                <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="{StaticResource Subtext}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Visibility="{Binding HasIcon, Converter={StaticResource Hidden}}" />
-                                                <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
-                                            </Grid>
-                                        </Border>
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" />
-                                        <Button Grid.Column="3" Style="{StaticResource TilePlay}" Width="30" Height="30" Margin="14,0,0,0" ToolTip="{Binding ActionText}"
-                                                Command="{Binding DataContext.Play, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                        <TextBlock Grid.Column="4" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{StaticResource Faint}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                    </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                                                <TextBlock Text="{Binding Name}" FontSize="13" Margin="2,8,2,0" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource Subtext}" Margin="2,2,2,0" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding GameList}" Style="{StaticResource VirtualRows}" Visibility="{Binding ListView, Converter={StaticResource Visible}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource RowButton}" AutomationProperties.Name="{Binding Name}" Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" ContextMenu="{StaticResource GameMenu}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="24" /></Grid.ColumnDefinitions>
+                                    <Border Width="34" Height="34" CornerRadius="7" Background="{StaticResource Wash}" Margin="0,0,14,0" ClipToBounds="True">
+                                        <Grid>
+                                            <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="{StaticResource Subtext}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Visibility="{Binding HasIcon, Converter={StaticResource Hidden}}" />
+                                            <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="3" Style="{StaticResource TilePlay}" Width="30" Height="30" Margin="14,0,0,0" ToolTip="{Binding ActionText}"
+                                            Command="{Binding DataContext.Play, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                    <TextBlock Grid.Column="4" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{StaticResource Faint}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </Grid>
 
             <Grid Margin="28,16,28,24" Visibility="{Binding ShowGamePage, Converter={StaticResource Visible}}" ui:Motion.Reveal="True">

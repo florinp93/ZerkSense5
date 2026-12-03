@@ -193,7 +193,7 @@ Settings and per-game profiles are saved to `config.json` next to the executable
 - Games with anti-cheat, multiplayer games and games set to Off get the overlay window, which doesn't appear over exclusive fullscreen.
 - A DualSense Edge is presented as a regular DualSense.
 - Once Steam has started a game on one drive, it keeps it there; picking another drive for it has no effect until it's uninstalled in Steam.
-- Download speed is worked out from Steam's progress files, so it updates every few seconds rather than live. Pausing and cancelling downloads happen in Steam.
+- Steam doesn't share live download progress, so progress and speed are worked out from the download rate Steam logs about once a minute and can differ a little from Steam's own numbers. Pausing and cancelling downloads happen in Steam.
 - Audio quality depends on the Bluetooth adapter. If the speaker stutters, switch the packet mode to Single or raise the audio buffer.
 - Switching between DualSense and Xbox 360 mode while a game is running relies on the game handling controller hotplug.
 

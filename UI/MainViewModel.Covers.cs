@@ -230,7 +230,7 @@ partial class MainViewModel
         SteamGridDbTesting = false;
         SteamGridDbStatus = error ?? "Connected. Games without a Steam cover now get one from SteamGridDB.";
         if (error != null) return;
-        RebuildGameList();
+        foreach (var item in GameList.Where(i => i.Cover == null)) _ = LoadIconAsync(item);
         await LoadCoverAsync();
     }
 
