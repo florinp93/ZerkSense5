@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0-beta.2] - 2026-12-03
+
+### Fixed
+- The window no longer freezes for several seconds when it opens or briefly when you switch back to it. The library only creates the tiles on screen and keeps the ones it already has when nothing changed.
+- Steam downloads no longer stay on Queued while Steam is downloading. The stage now comes from Steam's download log, and progress and speed are worked out from the download rate Steam reports.
+
 ## [0.12.0-beta.1] - 2026-12-03
 
 ### Added
@@ -157,6 +163,8 @@ First public pre-release.
 - A DualSense Edge is presented as a regular DualSense.
 - Covers are shown for Steam games only.
 
+[0.12.0-beta.2]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.12.0-beta.2
+[0.12.0-beta.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.12.0-beta.1
 [0.11.0-alpha.2]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.11.0-alpha.2
 [0.11.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.11.0-alpha.1
 [0.9.0-alpha.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.9.0-alpha.1
