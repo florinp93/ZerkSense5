@@ -14,7 +14,7 @@ sealed record PromptMod(string Text, IReadOnlyList<WikiLink> Links);
 
 sealed class PcgwInfo
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 4;
 
     public int Version { get; set; }
     public string Page { get; set; } = "";
@@ -22,6 +22,19 @@ sealed class PcgwInfo
     public Dictionary<string, string> Fields { get; set; } = new();
     public string? CoverUrl { get; set; }
     public string PromptModWiki { get; set; } = "";
+    public List<string> Developers { get; set; } = [];
+    public List<string> Publishers { get; set; } = [];
+    public List<string> Engines { get; set; } = [];
+    public List<string> Genres { get; set; } = [];
+    public string? Released { get; set; }
+    public int? SteamAppId { get; set; }
+    public string? GogId { get; set; }
+    public Dictionary<string, string> Video { get; set; } = new();
+    public Dictionary<string, string> Api { get; set; } = new();
+    public Dictionary<string, string> Requirements { get; set; } = new();
+    public List<string> ConfigPaths { get; set; } = [];
+    public string? AntiCheat { get; set; }
+    public bool? OnlinePlay { get; set; }
 
     [JsonIgnore] public string Url => "https://www.pcgamingwiki.com/wiki/" + Uri.EscapeDataString(Page.Replace(' ', '_'));
 
@@ -78,21 +91,87 @@ sealed class PcgwInfo
         }
     }
 
-    public static Dictionary<string, string> ParseInputTemplate(string wikitext)
+    public static Dictionary<string, string> ParseInputTemplate(string wikitext) => ParseTemplate(wikitext, "Input").FirstOrDefault() ?? new(StringComparer.OrdinalIgnoreCase);
+
+    public static IEnumerable<Dictionary<string, string>> ParseTemplate(string wikitext, string name)
     {
-        var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        int start = wikitext.IndexOf("{{Input", StringComparison.OrdinalIgnoreCase);
-        if (start < 0) return fields;
-        foreach (var raw in wikitext[start..].Split('\n').Skip(1))
+        wikitext = wikitext.Replace("\r\n", "\n");
+        foreach (Match start in Regex.Matches(wikitext, @"\{\{" + Regex.Escape(name) + @"[ \t]*(\n|\|)", RegexOptions.IgnoreCase))
         {
-            string line = raw.Trim();
-            if (line.StartsWith("}}")) break;
-            var m = Regex.Match(line, @"^\|\s*([^=]+?)\s*=\s*(.*)$");
-            if (!m.Success) continue;
-            string value = Regex.Replace(m.Groups[2].Value, @"<!--.*?-->|<ref.*?(/>|</ref>)", "").Trim();
-            fields[m.Groups[1].Value.Trim()] = value;
+            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in wikitext[(start.Index + start.Length - 1)..].Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("}}")) break;
+                var m = Regex.Match(line, @"^\|\s*([^=]+?)\s*=\s*(.*)$");
+                if (!m.Success) continue;
+                fields[m.Groups[1].Value.Trim()] = Regex.Replace(m.Groups[2].Value, @"<!--.*?-->|<ref.*?(/>|</ref>)", "").Trim();
+            }
+            yield return fields;
         }
-        return fields;
+    }
+
+    static List<string> Rows(string infobox, string row) =>
+        Regex.Matches(infobox, @"\{\{Infobox game/row/" + row + @"\s*\|([^|}]+)(?:\|[^}]*?\bname\s*=\s*([^|}]+))?")
+            .Select(m => (m.Groups[2].Success ? m.Groups[2].Value : m.Groups[1].Value).Trim())
+            .Where(v => v.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    public void ReadDetails(string wikitext)
+    {
+        int start = wikitext.IndexOf("{{Infobox game", StringComparison.OrdinalIgnoreCase);
+        int end = start < 0 ? -1 : wikitext.IndexOf("\n}}", start, StringComparison.Ordinal);
+        string infobox = Regex.Replace(start < 0 ? "" : end < 0 ? wikitext[start..] : wikitext[start..end], @"<ref[^>]*/>|<ref[^>]*>.*?</ref>", "", RegexOptions.Singleline);
+        Developers = Rows(infobox, "developer");
+        Publishers = Rows(infobox, "publisher");
+        Engines = Rows(infobox, "engine");
+        Genres = Regex.Matches(infobox, @"\{\{Infobox game/row/taxonomy/genres\s*\|([^}]*)\}\}")
+            .SelectMany(m => m.Groups[1].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var date = Regex.Match(infobox, @"\{\{Infobox game/row/date\|Windows\|([^|}]+)");
+        Released = date.Success ? date.Groups[1].Value.Trim() : null;
+        var box = ParseTemplate(wikitext, "Infobox game").FirstOrDefault();
+        SteamAppId = box?.GetValueOrDefault("steam appid") is { } steam && int.TryParse(steam.Split(',')[0].Trim(), out int appId) ? appId : null;
+        GogId = box?.GetValueOrDefault("gogcom id") is { } gog && Regex.Match(gog, @"^\d+") is { Success: true } g ? g.Value : null;
+        Video = ParseTemplate(wikitext, "Video").FirstOrDefault() ?? new();
+        Api = ParseTemplate(wikitext, "API").FirstOrDefault() ?? new();
+        Requirements = ParseTemplate(wikitext, "System requirements")
+            .FirstOrDefault(f => f.GetValueOrDefault("OSfamily")?.Equals("Windows", StringComparison.OrdinalIgnoreCase) == true) ?? new();
+        var middleware = ParseTemplate(wikitext, "Middleware").FirstOrDefault();
+        string antiCheat = Regex.Replace(middleware?.GetValueOrDefault("anticheat") ?? "", @"<ref[^>]*/>|<ref[^>]*>.*?</ref>|\{\{[^}]*\}\}", "").Trim();
+        AntiCheat = antiCheat.Length > 0 ? antiCheat : null;
+        var network = ParseTemplate(wikitext, "Network/Multiplayer").FirstOrDefault();
+        OnlinePlay = network == null ? wikitext.Contains("{{Network/", StringComparison.OrdinalIgnoreCase) ? null : false
+            : network.GetValueOrDefault("online play")?.Trim().ToLowerInvariant() switch
+            {
+                "true" or "limited" or "hackable" => true,
+                "false" => false,
+                _ => null,
+            };
+        ConfigPaths = wikitext.Split('\n')
+            .Select(l => l.Trim())
+            .Where(l => l.StartsWith("{{Game data/config|Windows|", StringComparison.OrdinalIgnoreCase) && l.EndsWith("}}"))
+            .SelectMany(l => SplitTopLevel(l["{{Game data/config|Windows|".Length..^2]))
+            .Where(l => l.Length > 0)
+            .ToList();
+    }
+
+    static IEnumerable<string> SplitTopLevel(string value)
+    {
+        int depth = 0, from = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (value[i] == '{') depth++;
+            else if (value[i] == '}') depth--;
+            else if (value[i] == '|' && depth == 0)
+            {
+                yield return value[from..i].Trim();
+                from = i + 1;
+            }
+        }
+        yield return value[from..].Trim();
     }
 
     public static string ExtractPromptMod(string wikitext, Dictionary<string, string> fields)
@@ -380,7 +459,7 @@ sealed class PcgwClient
         string title = parse.GetProperty("title").GetString() ?? page;
         string text = parse.GetProperty("wikitext").GetProperty("*").GetString() ?? "";
         var fields = PcgwInfo.ParseInputTemplate(text);
-        return new PcgwInfo
+        var info = new PcgwInfo
         {
             Version = PcgwInfo.CurrentVersion,
             Page = title,
@@ -389,6 +468,8 @@ sealed class PcgwClient
             PromptModWiki = PcgwInfo.ExtractPromptMod(text, fields),
             CoverUrl = await CoverAsync(text),
         };
+        info.ReadDetails(text);
+        return info;
     }
 
     async Task<string?> CoverAsync(string wikitext)

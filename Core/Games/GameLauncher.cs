@@ -111,7 +111,7 @@ static class ShellLaunch
         object GetItemObject(uint item, ref Guid riid);
     }
 
-    const int SwcDesktop = 8, SwfoNeedDispatch = 1, SwShowNormal = 1;
+    const int SwcDesktop = 8, SwfoNeedDispatch = 1, SwShowNormal = 1, SwHide = 0;
     const uint SvgioBackground = 0;
 
     static readonly Guid ShellWindowsClsid = new("9BA05972-F6A8-11CF-A442-00A0C90A8F39");
@@ -119,7 +119,7 @@ static class ShellLaunch
     static readonly Guid ShellBrowserIid = typeof(IShellBrowser).GUID;
     static readonly Guid DispatchIid = new("00020400-0000-0000-C000-000000000046");
 
-    public static bool Run(string file, string? folder)
+    public static bool Run(string file, string? folder, string arguments = "", bool hidden = false)
     {
         object? windows = null;
         try
@@ -136,7 +136,7 @@ static class ShellLaunch
             var view = browser.QueryActiveShellView();
             dynamic folderView = view.GetItemObject(SvgioBackground, ref dispatchIid);
             dynamic shell = folderView.Application;
-            shell.ShellExecute(file, "", folder ?? "", "open", SwShowNormal);
+            shell.ShellExecute(file, arguments, folder ?? "", "open", hidden ? SwHide : SwShowNormal);
             return true;
         }
         catch (Exception e) when (e is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or ArgumentException)

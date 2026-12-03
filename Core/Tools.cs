@@ -5,9 +5,33 @@ namespace ZerkSense5;
 
 static class Log
 {
+    const long MaxFileBytes = 2_000_000;
     static readonly object Lock = new();
+    static StreamWriter? _file;
 
     public static event Action<DateTime, string, string>? Message;
+    public static string? FilePath { get; private set; }
+
+    public static void ToFile(string name)
+    {
+        try
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5", "logs");
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, name + ".log");
+            if (File.Exists(path) && new FileInfo(path).Length > MaxFileBytes) File.Move(path, path + ".old", true);
+            var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            lock (Lock)
+            {
+                _file = new StreamWriter(stream) { AutoFlush = true };
+                _file.WriteLine($"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss} {name} {Updater.Current} started (process {Environment.ProcessId})");
+            }
+            FilePath = path;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     static void Write(ConsoleColor color, string tag, string msg)
     {
@@ -23,6 +47,13 @@ static class Log
                 Console.Write($"[{tag}]");
                 Console.ResetColor();
                 Console.WriteLine(" " + msg);
+            }
+            catch (IOException)
+            {
+            }
+            try
+            {
+                _file?.WriteLine($"{now:yyyy-MM-dd HH:mm:ss.fff} [{tag}] {msg}");
             }
             catch (IOException)
             {

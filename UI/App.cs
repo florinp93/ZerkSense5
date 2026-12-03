@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ZerkSense5.Games;
+using ZerkSense5.Performance;
 
 namespace ZerkSense5.UI;
 
@@ -19,6 +20,8 @@ sealed class App : Application
     bool _lowToast;
     Hotkey? _hotkey, _perfHotkey;
     PerfOverlayController? _perf;
+    HubHost? _hub;
+    SessionRecorder? _recorder;
     string? _launched;
     bool _launchedSeen;
     long _launchedAt;
@@ -27,13 +30,22 @@ sealed class App : Application
     readonly bool _demo;
     readonly string? _snapshots;
 
-    public App(BridgeService service, bool startHidden, bool demo = false, string? snapshots = null)
+    readonly bool _couch;
+
+    public App(BridgeService service, bool startHidden, bool demo = false, string? snapshots = null, bool couch = false)
     {
         _service = service;
+        _couch = couch;
         _startHidden = startHidden;
         _demo = demo;
         _snapshots = snapshots;
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        SessionEnding += (_, _) =>
+        {
+            Log.Info("Windows is signing out or shutting down, closing the database");
+            Storage.LocalStore.CloseAll();
+        };
+        Exit += (_, _) => Storage.LocalStore.CloseAll();
         Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("pack://application:,,,/ZerkSense5;component/UI/Theme.xaml"),
@@ -65,9 +77,12 @@ sealed class App : Application
         _perf = perf;
         _perfHotkey = new Hotkey(Hotkey.Control | Hotkey.Alt, 'F', perf.Toggle, "Ctrl+Alt+F", "performance overlay");
         _service.Input.PerfOverlayToggled += () => Dispatcher.BeginInvoke(perf.Toggle);
+        if (!_demo) _recorder = new SessionRecorder(perf.Monitor, _games.Identity?.Store);
         _games.Changed += () => Dispatcher.BeginInvoke(() =>
         {
             perf.GameChanged();
+            if (_recorder != null && _games?.Current?.Game is { ProcessId: > 0 } game && _service.Config.RecordPerformance) _recorder.Begin(game.ProcessId, game.Key, game.Name, game.ExePath);
+            else if (_recorder != null && _games?.Current == null) _ = _recorder.End();
             WatchLaunched();
         });
 
@@ -101,16 +116,27 @@ sealed class App : Application
         _tray = new TrayIcon(_service);
         _tray.OpenRequested += ShowWindow;
         _tray.ExitRequested += ExitApp;
+        _hub = new HubHost(_service, _games, perf, vm, ShowWindow, () => _window?.Hide());
+        if (!_demo) _padShortcut = new PadShortcut(() => _service.LastInput, () => _window?.IsActive == true || _games.Current != null, CouchShortcut);
+        _tray.HubRequested += _hub.Open;
+        vm.HubRequested += _hub.Open;
+        if (_recorder != null) _recorder.Saved += _hub.SessionsChanged;
         _service.Changed += () => Dispatcher.BeginInvoke(() => _tray?.Update());
         _toast = new ToastWindow();
         _service.Changed += () => Dispatcher.BeginInvoke(NoticeChanges);
-        SingleInstance.Listen(() => Dispatcher.BeginInvoke(ShowWindow));
+        SingleInstance.Listen(() => Dispatcher.BeginInvoke(() =>
+        {
+            if (_service.Config.StartInCouchMode) _hub.Open();
+            else ShowWindow();
+        }));
 
-        if (!_startHidden) ShowWindow();
+        if (_couch) _hub.Open();
+        else if (!_startHidden) ShowWindow();
         if (_demo)
         {
             _service.EnterDemo(Demo.Controller, Demo.Input);
             _games.StartDemo(Demo.Running);
+            _games.Steam.StartDemo(Demo.Owned, Demo.Downloads);
             if (_snapshots != null) _ = SnapshotsAsync(vm, _snapshots);
         }
         else if (!_service.Config.SkipSetupPrompt && SetupWindow.AnyMissing(_service.Config))
@@ -130,6 +156,7 @@ sealed class App : Application
             set();
             await Task.Delay(settleMs);
             if ((target != null ? target() : _window?.Content as FrameworkElement) is not FrameworkElement root) return;
+            if (target == null && VisualTreeHelper.GetParent(root) is FrameworkElement host) root = host;
             int w = (int)Math.Ceiling(root.ActualWidth + root.Margin.Left + root.Margin.Right);
             int h = (int)Math.Ceiling(root.ActualHeight + root.Margin.Top + root.Margin.Bottom);
             var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
@@ -199,6 +226,20 @@ sealed class App : Application
         await Shot("perf-overlay", () => { if (_perf?.IsOn == false) _perf.Toggle(); }, () => _perf?.Visual);
         await Shot("overlay", () => ShowOverlay(_games?.Current), () => _overlay?.Content as FrameworkElement);
         await Shot("toast", () => _toast?.Pop("\uE945", "Charging · 85%"), () => _toast?.Content as FrameworkElement);
+        if (_window != null)
+        {
+            _window.WindowState = WindowState.Maximized;
+            await Shot("max-controller", () => vm.PageIndex = 0, settleMs: 1500);
+            await Shot("max-games-grid", () => { vm.PageIndex = 1; vm.GamesView = 0; }, settleMs: 3000);
+            await Shot("max-game-page", () => vm.OpenGame.Execute(vm.GameList.Skip(1).FirstOrDefault()), settleMs: 2500);
+            vm.CloseGame.Execute(null);
+            await Shot("max-performance", () => vm.PageIndex = 3, settleMs: 2500);
+            await Shot("max-settings", () => { vm.PageIndex = 2; vm.SettingsSection = 0; });
+            _window.WindowState = WindowState.Normal;
+            _window.Width = 900;
+            _window.Height = 560;
+            await Shot("small-games-grid", () => vm.PageIndex = 1, settleMs: 1500);
+        }
         ExitApp();
     }
 
@@ -269,7 +310,9 @@ sealed class App : Application
     {
         var monitor = session != null ? GameDetector.MonitorOf(session.Game.ProcessId) : null;
         var icon = session == null ? null : await GameArt.IconAsync(session.Game.ExePath)
-                   ?? (session.Game.SteamAppId is int appId ? await GameArt.CoverAsync(appId, null) : null);
+                   ?? (session.Game.SteamAppId is int appId && _games != null
+                       ? await GameArt.ArtAsync(_games.Art, await _games.Art.FileAsync(new ArtSubject(session.Game.Key, session.Game.Name, appId), ArtKind.Cover), MainViewModel.CoverPixelsFor(100))
+                       : null);
         _overlay?.ShowFor(OverlayModel.Build(session, _service.Controller, _service.Config, icon), _service, monitor, _service.Config.OverlaySeconds);
     }
 
@@ -277,6 +320,14 @@ sealed class App : Application
     {
         ShowWindow();
         new SetupWindow(_service.Config) { Owner = _window }.ShowDialog();
+    }
+
+    PadShortcut? _padShortcut;
+
+    void CouchShortcut()
+    {
+        if (_window?.IsActive == true) _hub?.Open();
+        else if (_games?.Current != null) _hub?.Overlay();
     }
 
     void ShowWindow()
@@ -290,13 +341,17 @@ sealed class App : Application
     void ExitApp()
     {
         _exiting = true;
+        Storage.LocalStore.CloseAll();
         _hotkey?.Dispose();
         _perfHotkey?.Dispose();
         _perf?.Dispose();
+        _hub?.Dispose();
+        _recorder?.Dispose();
         _games?.Dispose();
         _overlay?.Close();
         _toast?.Close();
         _tray?.Dispose();
+        _padShortcut?.Dispose();
         _window?.Close();
         Shutdown();
     }

@@ -1,0 +1,4 @@
+MinHook v1.3.4 (c3fcafdc10146beb5919319d0683e44e3c30d537) https://github.com/TsudaKageyu/minhook
+Dear ImGui v1.93.1 (1ddd7ee13d12cf2663ca175141e38398fab39711) https://github.com/ocornut/imgui
+Copied unmodified. Do not edit; update by copying a new release.
+Vulkan-Headers v1.4.369 (d277a0a3cda9c682708c93279f0c72cd6b0ae3f3) https://github.com/KhronosGroup/Vulkan-Headers (include/vulkan, include/vk_video)

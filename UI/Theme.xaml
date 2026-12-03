@@ -30,6 +30,22 @@
     <SolidColorBrush x:Key="WarningSoft" Color="#1AE8B85A" />
     <SolidColorBrush x:Key="Wash" Color="#0BFFFFFF" />
     <SolidColorBrush x:Key="WashHover" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="Scrim" Color="#CC0B0D12" />
+
+    <Style x:Key="DownloadBar" TargetType="ProgressBar">
+        <Setter Property="Minimum" Value="0" />
+        <Setter Property="Maximum" Value="1" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid x:Name="PART_Track">
+                        <Border CornerRadius="3" Background="{StaticResource Wash}" />
+                        <Border x:Name="PART_Indicator" CornerRadius="3" Background="{StaticResource Success}" HorizontalAlignment="Left" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
     <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>

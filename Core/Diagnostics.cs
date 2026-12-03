@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using ZerkSense5.Games;
+using ZerkSense5.Storage;
 
 namespace ZerkSense5;
 
@@ -242,6 +243,237 @@ static class Diagnostics
         }
         return 0;
     }
+
+    public static int Identity(Config cfg)
+    {
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
+        var pcgw = new PcgwClient(Path.Combine(dataDir, "pcgw-cache.json"));
+        string db = Path.Combine(Path.GetTempPath(), $"zs5-identity-{Environment.ProcessId}.db");
+        var store = new IdentityStore(db);
+        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders);
+        store.Sync(library.Select(g =>
+        {
+            var profile = cfg.Games.GetValueOrDefault(g.Key);
+            return (g, profile, profile?.PcgwPage == PcgwClient.NoPage ? null : pcgw.Cached(g.Key));
+        }));
+
+        var all = store.All;
+        Console.WriteLine($"{library.Count} installed games, {all.Select(i => i.ReleaseId).Distinct().Count()} releases");
+        Console.WriteLine();
+        foreach (var i in all)
+            Console.WriteLine($"{(i.Unsure ? "?" : " ")} {i.Name,-44} {i.Confidence,4:0.00}  {i.ReleaseTitle,-40}  {i.Evidence}");
+        var shared = store.SharedReleases();
+        if (shared.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine("Installed more than once:");
+            foreach (var (_, title, keys) in shared) Console.WriteLine($"  {title}: {string.Join(", ", keys)}");
+        }
+        int unsure = all.Count(i => i.Unsure);
+        Console.WriteLine();
+        Console.WriteLine($"{unsure} matches need checking (marked ?). Games without a cached PCGamingWiki page are matched by store or folder name only.");
+        foreach (var file in new[] { db, db + "-wal", db + "-shm" })
+            try
+            {
+                File.Delete(file);
+            }
+            catch (IOException)
+            {
+            }
+        return 0;
+    }
+
+    public static int Art(Config cfg, bool noGrid)
+    {
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
+        var pcgw = new PcgwClient(Path.Combine(dataDir, "pcgw-cache.json"));
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-art-{Environment.ProcessId}");
+        if (noGrid) cfg.SteamGridDbKey = "";
+        var store = new LocalStore(Path.Combine(temp, "art.db"));
+        var grid = new SteamGridDbClient(cfg, Path.Combine(temp, "steamgriddb-cache.json"));
+        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders);
+        var kinds = new[] { ArtKind.Cover, ArtKind.Wide, ArtKind.Hero, ArtKind.Logo };
+        var subjects = library.Select(g => new ArtSubject(g.Key, g.Name, g.SteamAppId, g.InstallDir,
+            cfg.Games.GetValueOrDefault(g.Key)?.PcgwPage == PcgwClient.NoPage ? null : pcgw.Cached(g.Key)?.CoverUrl)).ToList();
+
+        Console.WriteLine($"{library.Count} installed games, SteamGridDB {(grid.Configured ? "on" : "off")}, cache in {temp}");
+        Console.WriteLine();
+        Console.WriteLine($"  {"Game",-40} {"Cover",-12} {"Wide",-12} {"Hero",-12} {"Logo",-12}");
+        List<ArtResult?[]> results = [];
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var engine = new ArtworkEngine(store, Path.Combine(temp, "art"), grid, k => cfg.Games.GetValueOrDefault(k), _ => null);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            results = Task.WhenAll(subjects.Select(s => Task.WhenAll(kinds.Select(k => engine.FileAsync(s, k))))).GetAwaiter().GetResult().ToList();
+            Console.WriteLine($"Pass {pass + 1} ({(pass == 0 ? "empty cache" : "from the index")}): {clock.ElapsedMilliseconds} ms");
+        }
+        Console.WriteLine();
+        for (int i = 0; i < subjects.Count; i++)
+            Console.WriteLine($"  {Trim(subjects[i].Name, 40),-40} {string.Join(" ", results[i].Select(r => $"{r?.Provider ?? "-",-12}"))}");
+        Console.WriteLine();
+        Console.WriteLine($"Covers found for {results.Count(r => r[0] != null)} of {subjects.Count} games.");
+        try
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(temp, true);
+        }
+        catch (IOException)
+        {
+        }
+        return 0;
+    }
+
+    public static int VulkanTest(string host, int seconds, bool menu = false)
+    {
+        if (!Performance.VulkanLayer.Available)
+        {
+            Console.WriteLine($"Missing {Performance.VulkanLayer.Manifest}. Build it with native/overlay/build.ps1, then rebuild the app.");
+            return 1;
+        }
+        string exe = Path.GetFullPath(host);
+        string shot = Path.Combine(Path.GetTempPath(), $"zs5-vulkan-{Environment.ProcessId}.bmp");
+        Performance.VulkanLayer.Set("test:vulkan-host", exe, allowed: true, enabled: true);
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(exe, $"--api vulkan --seconds {seconds + 4} --shot {seconds / 2 + 2} \"{shot}\"") { UseShellExecute = false })!;
+            Thread.Sleep(1500);
+            int result = InjectTest(process.Id, seconds, inject: false, menu);
+            process.WaitForExit(15000);
+            Console.WriteLine(File.Exists(shot) ? $"Frame saved to {shot}" : "No frame was saved");
+            return result;
+        }
+        finally
+        {
+            Performance.VulkanLayer.Set("test:vulkan-host", (string?)null, allowed: false, enabled: true);
+        }
+    }
+
+    public static int InjectTest(int pid, int seconds, bool inject = true, bool menu = false)
+    {
+        if (inject && !Performance.InGameOverlay.Available)
+        {
+            Console.WriteLine($"Missing {Performance.InGameOverlay.DllPath}. Build it with native/overlay/build.ps1, then rebuild the app.");
+            return 1;
+        }
+        using var overlay = new Performance.InGameOverlay();
+        overlay.Attach(pid, inject);
+        string detected = Performance.GraphicsApiDetector.Detect(pid).Short;
+        Console.WriteLine($"Detected API: {detected}");
+        var sampleMenu = menu ? new Performance.OverlayMenu("Overlay test", "12:00 · 80%",
+        [
+            new("Back to game"), new("Performance overlay", "On"), new("Close game", Danger: true), new("Open Couch Mode"),
+            new("POWER", Header: true), new("Restart PC", Danger: true), new("Shut down PC", "Press again to shut down", Danger: true),
+        ], 1, "A  select      B  back to game") : null;
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed.TotalSeconds < seconds)
+        {
+            var s = Performance.PerfSnapshot.Sample(clock.Elapsed.TotalSeconds);
+            string api = overlay.DrawingApi is { Length: > 0 } drawn ? drawn : detected;
+            overlay.Write(new Performance.OverlayFrame(true, 0, true, 1f, 0.55f, 0xFF8DBAFF, Math.Round(s.Fps).ToString("0"),
+                [("Frame time", $"{s.FrameTimeMs:0.0} ms"), ("1% low", $"{s.Low1Fps:0}"), ("GPU", $"{s.GpuPercent ?? 0:0}%"), ("CPU", $"{s.CpuPercent:0}%"), ("API", api)], s.Graph), sampleMenu);
+            if (overlay.Process == 0)
+            {
+                Console.WriteLine("The overlay was refused, see the log above");
+                return 1;
+            }
+            Thread.Sleep(250);
+        }
+        Console.WriteLine($"State {overlay.Status}, drawing with {(overlay.DrawingApi is { Length: > 0 } a ? a : "nothing yet")}, {overlay.Frames} frames drawn inside the process, drawing now: {overlay.Drawing}");
+        return overlay.Drawing ? 0 : 1;
+    }
+
+    public static int InjectCheck(Config cfg)
+    {
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-inject-{Environment.ProcessId}.json");
+        var source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5", "pcgw-cache.json");
+        if (File.Exists(source)) File.Copy(source, temp);
+        var pcgw = new PcgwClient(temp);
+        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders);
+        var clock = Stopwatch.StartNew();
+        var rows = Task.WhenAll(library.Select(async g =>
+        {
+            var profile = cfg.Games.GetValueOrDefault(g.Key);
+            var info = await pcgw.LookupAsync(new GameRef(g.Key, profile?.Name ?? g.Name, g.SteamAppId, profile?.PcgwPage, g.Aliases));
+            var check = await Task.Run(() => InjectionSafety.Check(g.InstallDir, info));
+            return (Game: g, Profile: profile, Pcgw: info, Check: check);
+        })).GetAwaiter().GetResult();
+        Console.WriteLine($"{library.Count} installed games checked in {clock.ElapsedMilliseconds} ms");
+        foreach (var (game, profile, info, check) in rows.OrderBy(r => r.Check.Verdict).ThenBy(r => r.Game.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            string allowed = InjectionSafety.Allowed(check, profile) ? "inject" : "no inject";
+            string pcgwText = info == null ? "no PCGW page" : $"PCGW anti-cheat {info.AntiCheat ?? "none"}, online {(info.OnlinePlay is { } o ? o ? "yes" : "no" : "?")}";
+            Console.WriteLine($"{allowed,-10} {check.Verdict,-9} {game.Name}  |  {check.Reason}  |  {pcgwText}{(profile?.InjectOverlay is { } forced ? $"  |  user set {(forced ? "on" : "off")}" : "")}");
+        }
+        File.Delete(temp);
+        return 0;
+    }
+
+    public static int Metadata(Config cfg)
+    {
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-meta-{Environment.ProcessId}");
+        Directory.CreateDirectory(temp);
+        string pcgwCache = Path.Combine(temp, "pcgw-cache.json");
+        if (File.Exists(Path.Combine(dataDir, "pcgw-cache.json"))) File.Copy(Path.Combine(dataDir, "pcgw-cache.json"), pcgwCache);
+        var pcgw = new PcgwClient(pcgwCache);
+        var store = new LocalStore(Path.Combine(temp, "meta.db"));
+        var metadata = new MetadataCache(store);
+        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders);
+        var clock = Stopwatch.StartNew();
+        var rows = Task.WhenAll(library.Select(async g =>
+        {
+            var profile = cfg.Games.GetValueOrDefault(g.Key);
+            var info = await pcgw.LookupAsync(new GameRef(g.Key, profile?.Name ?? g.Name, g.SteamAppId, profile?.PcgwPage, g.Aliases));
+            return (Game: g, Pcgw: info, Meta: await metadata.ForAsync(g.Key, g.SteamAppId, info));
+        })).GetAwaiter().GetResult();
+        Console.WriteLine($"{library.Count} installed games, looked up in {clock.ElapsedMilliseconds} ms");
+        foreach (var (game, info, meta) in rows.OrderBy(r => r.Game.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            Console.WriteLine();
+            Console.WriteLine($"{game.Name}  [{game.Source}]");
+            Console.WriteLine($"  {(meta.Facts.Length > 0 ? meta.Facts : "no details")}{(meta.Genres.Count > 0 ? "  |  " + string.Join(", ", meta.Genres.Take(3)) : "")}");
+            if (meta.Description != null) Console.WriteLine($"  {Trim(meta.Description.Replace('\n', ' '), 110)} ({meta.DescriptionSource})");
+            if (info == null) continue;
+            string Field(Dictionary<string, string> f, string k) => f.TryGetValue(k, out var v) && v.Length > 0 ? v : "?";
+            Console.WriteLine($"  PCGW {info.Page}: D3D {Field(info.Api, "direct3d versions")}, Vulkan {Field(info.Api, "vulkan versions")}, HDR {Field(info.Video, "hdr")}, RT {Field(info.Video, "ray tracing")}, upscaling {Field(info.Video, "upscaling tech")}");
+            Console.WriteLine($"  Min GPU {Field(info.Requirements, "minGPU")}, RAM {Field(info.Requirements, "minRAM")}; config: {(info.ConfigPaths.Count > 0 ? string.Join("; ", info.ConfigPaths) : "none listed")}");
+        }
+        try
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(temp, true);
+        }
+        catch (IOException)
+        {
+        }
+        return 0;
+    }
+
+    public static int Hardware()
+    {
+        var clock = Stopwatch.StartNew();
+        var items = ZerkSense5.Hardware.HardwareProbe.Probe();
+        Console.WriteLine($"Read in {clock.ElapsedMilliseconds} ms");
+        foreach (var item in items)
+        {
+            Console.WriteLine($"{item.Title,-12} {item.Value}");
+            Console.WriteLine($"{"",-12} {item.Detail}");
+        }
+        using var gpu = new ZerkSense5.Performance.GpuCounters();
+        gpu.Read();
+        var cpu = Process.GetCurrentProcess().TotalProcessorTime;
+        var wall = Stopwatch.StartNew();
+        for (int i = 0; i < 10; i++)
+        {
+            Thread.Sleep(1000);
+            gpu.Read();
+        }
+        double used = (Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds;
+        Console.WriteLine($"GPU usage read once a second: {used / 10:0.0} ms of CPU per read, {used / wall.Elapsed.TotalMilliseconds * 100 / Environment.ProcessorCount:0.000}% of the whole CPU");
+        return 0;
+    }
+
+    static string Trim(string s, int n) => s.Length <= n ? s : s[..(n - 3)] + "...";
 
     public static int SelfTest(Config cfg)
     {
@@ -711,7 +943,7 @@ static class Diagnostics
             rum.Dispose();
         }
 
-        const string page = """
+        string page = """
             {{Input
             |playstation prompts       = hackable
             |playstation prompts notes = Uses generic prompts. PlayStation prompts can be used with [[#GInput|GInput]].
@@ -728,7 +960,7 @@ static class Diagnostics
 
             ===Something else===
             Unrelated text.
-            """;
+            """.ReplaceLineEndings("\n");
         var fields = PcgwInfo.ParseInputTemplate(page);
         var modWiki = PcgwInfo.ExtractPromptMod(page, fields);
         var (modText, modLinks) = WikiText.Render(modWiki);
@@ -765,9 +997,158 @@ static class Diagnostics
         Check(Updater.Current > new SemVersion(0, 0, 0, []), $"Build reports its version ({Updater.Current})");
 
         GyroTests(cfg, Check);
+        LibraryTests(Check);
+        InjectTests(Check);
+        StoreTests(Check);
 
         Log.Info(failures == 0 ? "Self-test passed" : $"Self-test: {failures} failure(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    static void StoreTests(Action<bool, string> check)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"zs5-store-{Environment.ProcessId}");
+        string path = Path.Combine(dir, "test.db");
+        try
+        {
+            var store = new Storage.LocalStore(path);
+            new Games.LibraryStore(store).SetFavorite("steam:1", true);
+            store.BackupDaily();
+            check(Directory.EnumerateFiles(Path.Combine(dir, "backups"), "test-*.db").Any(), "Store: a daily backup is written");
+            Storage.LocalStore.CloseAll();
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite))
+            {
+                file.Position = 100;
+                file.Write(new byte[3996]);
+            }
+            bool refused = false;
+            try
+            {
+                _ = new Storage.LocalStore(path);
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException)
+            {
+                refused = true;
+            }
+            Storage.LocalStore.CloseAll();
+            var restored = new Storage.LocalStore(path, recover: true);
+            check(refused && new Games.LibraryStore(restored).Favorites().Contains("steam:1") && Directory.EnumerateDirectories(Path.Combine(dir, "backups"), "damaged-*").Any(),
+                "Store: a damaged database is moved aside and the newest backup is restored");
+        }
+        finally
+        {
+            Storage.LocalStore.CloseAll();
+            try
+            {
+                Directory.Delete(dir, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    static void InjectTests(Action<bool, string> check)
+    {
+        var online = new PcgwInfo();
+        online.ReadDetails("{{Middleware\n|anticheat        = Easy Anti-Cheat\n|anticheat notes  = \n}}\n{{Network/Multiplayer\n|local play = false\n|online play = true\n}}");
+        check(online.AntiCheat == "Easy Anti-Cheat" && online.OnlinePlay == true, "Injection: PCGamingWiki anti-cheat and online play are read");
+        var solo = new PcgwInfo();
+        solo.ReadDetails("{{Middleware\n|anticheat = {{Removed Middleware|GameGuard}}\n}}\n{{Infobox game\n}}");
+        check(solo.AntiCheat == null && solo.OnlinePlay == false, "Injection: a page without a network section and only removed anti-cheat counts as single player");
+        check(InjectionSafety.Check(null, solo).Safe && !InjectionSafety.Check(null, online).Safe && !InjectionSafety.Check(null, null).Safe,
+            "Injection: only single player games without anti-cheat are safe, unknown games are not");
+        string dir = Path.Combine(Path.GetTempPath(), $"zs5-inject-{Environment.ProcessId}");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "data"));
+            File.WriteAllText(Path.Combine(dir, "data", "bigfile.ancientvanguard.000"), "");
+            bool quiet = InjectionSafety.Check(dir, solo).Safe;
+            InjectionSafety.Forget(dir);
+            Directory.CreateDirectory(Path.Combine(dir, "EasyAntiCheat"));
+            check(quiet && InjectionSafety.Check(dir, solo).Verdict == InjectVerdict.AntiCheat, "Injection: anti-cheat folders are found, words inside other file names are not");
+            check(!InjectionSafety.Allowed(InjectionSafety.Check(null, online), null) && InjectionSafety.Allowed(InjectionSafety.Check(null, online), new GameProfile { InjectOverlay = true })
+                && !InjectionSafety.Allowed(InjectionSafety.Check(null, solo), new GameProfile { InjectOverlay = false }), "Injection: the per-game setting overrides the check both ways");
+        }
+        finally
+        {
+            InjectionSafety.Forget(dir);
+            Directory.Delete(dir, true);
+        }
+    }
+
+    static void LibraryTests(Action<bool, string> check)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"zs5-selftest-{Environment.ProcessId}.db");
+        try
+        {
+            var shelf = new LibraryStore(new LocalStore(path));
+            shelf.SetFavorite("steam:1", true);
+            shelf.SetFavorite("steam:2", true);
+            shelf.SetFavorite("steam:2", false);
+            check(shelf.Favorites().SetEquals(["steam:1"]), "Favorites are saved and removed");
+            long id = shelf.CreateCollection(" Couch co-op ");
+            shelf.SetInCollection(id, "steam:1", true);
+            shelf.SetInCollection(id, "gog:5", true);
+            shelf.SetInCollection(id, "gog:5", false);
+            var collections = shelf.Collections();
+            check(collections.Count == 1 && collections[0].Name == "Couch co-op" && collections[0].Keys.SetEquals(["steam:1"]), "Collections keep their name and games");
+            shelf.Started("steam:1");
+            shelf.Started("steam:1");
+            shelf.Stopped("steam:1");
+            var time = shelf.Playtimes().GetValueOrDefault("steam:1");
+            check(time is { Sessions: 2, Hours: >= 0 and < 0.01 }, "Play sessions are recorded, and a session left open by a crash is closed");
+            shelf.DeleteCollection(id);
+            check(shelf.Collections().Count == 0, "Collections can be deleted");
+            shelf.ReplaceOwned([new OwnedGame(620, "Portal 2", 14, new DateTime(2025, 3, 1, 20, 0, 0)), new OwnedGame(400, "Portal", 0, default)]);
+            shelf.ReplaceOwned([new OwnedGame(620, "Portal 2", 15, new DateTime(2025, 3, 1, 20, 0, 0))]);
+            var owned = shelf.OwnedGames();
+            check(owned.Count == 1 && owned[0] is { AppId: 620, Name: "Portal 2", Hours: 15 } && owned[0].LastPlayed == new DateTime(2025, 3, 1, 20, 0, 0),
+                "Owned Steam games are replaced as a whole on each update");
+            var qr = QrCode.Encode("https://s.team/q/1/2378204664431511747");
+            check(qr.Version == 3 && qr.Size == 29 && qr[0, 0] && !qr[1, 1] && qr[2, 2] && qr[28, 0] && qr[0, 28] && qr[20, 20] && !qr[21, 21],
+                "Sign-in QR code has the expected size, finder and alignment patterns");
+            var download = new StoreDownload("steam:620", 620, "Portal 2", DownloadStage.Downloading, 512L << 20, 2L << 30, 3.5 * (1 << 20));
+            check(download.Percent == 25 && download.Line.StartsWith("Downloading 25% · 3") && download.Line.EndsWith(" GB") && download.Line.Split(" · ").Length == 3,
+                "Download progress reads as stage, percent, speed and size");
+            const string folders = """
+                "libraryfolders"
+                {
+                	"0"
+                	{
+                		"path"		"C:\\Program Files (x86)\\Steam"
+                		"label"		""
+                		"apps"
+                		{
+                			"228980"		"123"
+                		}
+                	}
+                	"1"
+                	{
+                		"path"		"D:\\SteamLibrary"
+                		"label"		"Games"
+                		"apps"
+                		{
+                		}
+                	}
+                }
+                """;
+            var drives = SteamDrives.Parse(folders);
+            check(drives is [(0, @"C:\Program Files (x86)\Steam", ""), (1, @"D:\SteamLibrary", "Games")],
+                "Steam's install drives are read with the index Steam uses for app_install");
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (IOException)
+                {
+                }
+        }
     }
 
     static void GyroTests(Config cfg, Action<bool, string> check)

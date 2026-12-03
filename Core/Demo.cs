@@ -22,6 +22,19 @@ static class Demo
     public static List<LibraryGame> Library =>
         Games.Select(g => new LibraryGame($"steam:{g.id}", g.name, "Steam", g.id, $@"C:\Demo\{g.id}")).ToList();
 
+    public static List<OwnedGame> Owned =>
+    [
+        new(1938090, "Call of Duty", 0, default),
+        new(1203220, "NARAKA: BLADEPOINT", 6, DateTime.Now.AddDays(-60)),
+        new(620, "Portal 2", 14, DateTime.Now.AddDays(-400)),
+    ];
+
+    public static List<StoreDownload> Downloads =>
+    [
+        new("steam:1938090", 1938090, "Call of Duty", DownloadStage.Downloading, 41_200_000_000, 96_400_000_000, 58_300_000),
+        new("steam:1245620", 1245620, "ELDEN RING", DownloadStage.Queued, 0, 1_850_000_000, 0),
+    ];
+
     public static GameInfo Running => new("steam:1091500", "Cyberpunk 2077", "Steam", 1091500, "", 0);
 
     public static ControllerStatus Controller => new(false, 85, PowerState.Charging, false, false, false, 612);

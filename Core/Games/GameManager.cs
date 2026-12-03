@@ -25,6 +25,24 @@ sealed class GameManager : IDisposable
         _demo = demoLibrary != null;
         Pcgw = new PcgwClient(Path.Combine(dataDir, "pcgw-cache.json"));
         SteamGridDb = new SteamGridDbClient(_cfg, Path.Combine(dataDir, "steamgriddb-cache.json"));
+        try
+        {
+            Identity = new IdentityStore(Path.Combine(dataDir, "zerksense5.db"), recover: demoLibrary == null);
+            if (demoLibrary == null) Task.Run(Identity.Store.BackupDaily);
+            Identity.Changed += () => IdentityChanged?.Invoke();
+        }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Game identity database could not be opened: {e.Message}");
+        }
+        Art = new ArtworkEngine(Identity?.Store, Path.Combine(dataDir, "art"),
+            SteamGridDb, ExistingProfile, key => Identity?.For(key)?.ReleaseId);
+        if (demoLibrary == null) Task.Run(() => Art.Trim(ArtworkEngine.DefaultCap));
+        Metadata = new MetadataCache(Identity?.Store);
+        Shelf = new LibraryStore(demoLibrary == null ? Identity?.Store : null);
+        Steam = new SteamAccount(dataDir, () => Shelf, live: demoLibrary == null);
+        Steam.OwnedChanged += () => Changed?.Invoke();
+        if (Steam.Downloads != null) Steam.Downloads.Finished += _ => RescanLibrary();
         _detector = new GameDetector(_cfg, watch: demoLibrary == null);
         _detector.GameStarted += OnStarted;
         _detector.GameStopped += OnStopped;
@@ -32,6 +50,7 @@ sealed class GameManager : IDisposable
         {
             MigrateProfiles();
             Changed?.Invoke();
+            SyncIdentity();
         };
         if (demoLibrary != null) _detector.UseLibrary(demoLibrary);
         else Task.Run(_detector.RescanLibrary);
@@ -39,10 +58,66 @@ sealed class GameManager : IDisposable
 
     public void StartDemo(GameInfo game) => OnStarted(game);
 
+    public void Mirror(GameInfo? game)
+    {
+        if (Current?.Game.Key == game?.Key) return;
+        if (game == null) Current = null;
+        else
+        {
+            var profile = ProfileFor(game.Key, game.Name, game.Source);
+            var cached = profile.PcgwPage == PcgwClient.NoPage ? null : Pcgw.Cached(game.Key);
+            Current = new GameSession(game, profile, cached, Verdict.For(cached), LookingUp: false, _cfg.AutoXboxMode);
+        }
+        Changed?.Invoke();
+    }
+
+    public void UseLibrary(List<LibraryGame> library) => _detector.UseLibrary(library);
+
     public event Action? Changed;
+    public event Action? IdentityChanged;
     public event Action<GameSession>? GameLaunched;
 
     public PcgwClient Pcgw { get; }
+    public IdentityStore? Identity { get; }
+    public ArtworkEngine Art { get; }
+    public MetadataCache Metadata { get; }
+    public LibraryStore Shelf { get; private set; }
+    public SteamAccount Steam { get; }
+
+    public void UseSharedStore() => Shelf = new LibraryStore(Identity?.Store);
+
+    int _syncing;
+    volatile bool _syncAgain;
+
+    public void SyncIdentity()
+    {
+        if (Identity == null) return;
+        if (Interlocked.Exchange(ref _syncing, 1) == 1)
+        {
+            _syncAgain = true;
+            return;
+        }
+        Task.Run(() =>
+        {
+            try
+            {
+                do
+                {
+                    _syncAgain = false;
+                    var items = Library.Select(g => (g, ExistingProfile(g.Key), ExistingProfile(g.Key)?.PcgwPage == PcgwClient.NoPage ? null : Pcgw.Cached(g.Key))).ToList();
+                    Identity.Sync(items);
+                } while (_syncAgain);
+            }
+            catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException or InvalidOperationException)
+            {
+                Log.Warn($"Game identity update failed: {e.Message}");
+            }
+            finally
+            {
+                Volatile.Write(ref _syncing, 0);
+            }
+        });
+    }
     public SteamGridDbClient SteamGridDb { get; }
     public GameSession? Current { get; private set; }
     public IReadOnlyList<LibraryGame> Library => _detector.Library;
@@ -120,6 +195,7 @@ sealed class GameManager : IDisposable
         profile.ExePath = game.ExePath;
         profile.LastPlayed = DateTime.Now;
         _cfg.Save();
+        if (!_demo) Shelf.Started(game.Key);
         _bridge.ResetGameControl();
         _bridge.Input.ResetToggle();
         Apply(profile);
@@ -131,6 +207,7 @@ sealed class GameManager : IDisposable
         Changed?.Invoke();
 
         var info = await Pcgw.LookupAsync(RefFor(game.Key, game.Name, game.SteamAppId, profile, game.Aliases));
+        SyncIdentity();
         if (profile.PcgwPage == null) AdoptPcgwTitle(profile, info);
         if (Current?.Game.Key != game.Key) return;
         Current = Current with { Pcgw = info, Verdict = Verdict.For(info), LookingUp = false };
@@ -146,6 +223,7 @@ sealed class GameManager : IDisposable
     {
         if (Current?.Game.Key != game.Key) return;
         Log.Info($"Game closed: {game.Name}");
+        if (!_demo) Shelf.Stopped(game.Key);
         Current = null;
         _bridge.Dsx.Reset();
         _bridge.ResetGameControl();
@@ -212,6 +290,7 @@ sealed class GameManager : IDisposable
         int? appId = Current?.Game.Key == key ? Current.Game.SteamAppId : Library.FirstOrDefault(g => g.Key == key)?.SteamAppId;
         var info = await LookupAsync(key, name, appId, refresh: true);
         if (page != null && page != PcgwClient.NoPage) AdoptPcgwTitle(profile, info);
+        SyncIdentity();
         if (Current?.Game.Key == key)
         {
             Current = Current with { Pcgw = info, Verdict = Verdict.For(info), LookingUp = false };
@@ -279,5 +358,9 @@ sealed class GameManager : IDisposable
         }
     }
 
-    public void Dispose() => _detector.Dispose();
+    public void Dispose()
+    {
+        Steam.Dispose();
+        _detector.Dispose();
+    }
 }

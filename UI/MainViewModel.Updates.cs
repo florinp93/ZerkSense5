@@ -42,6 +42,8 @@ partial class MainViewModel
         _updateTimer.Start();
     }
 
+    public void StopUpdateChecks() => _updateTimer?.Stop();
+
     async Task CheckForUpdatesAsync(bool manual)
     {
         UpdateStatus = "Checking for updates…";

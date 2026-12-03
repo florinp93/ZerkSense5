@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -12,8 +13,9 @@ sealed class GameListItem : INotifyPropertyChanged
 {
     ImageSource? _icon;
 
-    public GameListItem(string key, string name, string source, int? steamAppId, string? exe, DateTime lastPlayed, bool running)
+    public GameListItem(string key, string name, string source, int? steamAppId, string? exe, DateTime lastPlayed, bool running, bool installed = true)
     {
+        Installed = installed;
         Key = key;
         Name = name;
         Source = source;
@@ -32,12 +34,46 @@ sealed class GameListItem : INotifyPropertyChanged
     public string? Exe { get; }
     public DateTime LastPlayed { get; }
     public bool Running { get; }
+    public bool Favorite { get; set; }
+    public string FavoriteMenuText => Favorite ? "Remove from favorites" : "Add to favorites";
+    public bool Installed { get; }
+    public bool CanInstall => !Installed && SteamAppId != null && _download == null;
+    public string ActionText => Installed ? "Play" : "Install";
+    public string ActionGlyph => Installed ? "" : "";
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
     public bool HasIcon => _icon != null;
 
-    public string Detail => Running ? $"{Source} · playing now"
+    public string Detail => _download != null ? _download.Line
+        : Running ? $"{Source} · playing now"
+        : !Installed ? $"{Source} · not installed"
         : LastPlayed == default ? $"{Source} · installed"
         : $"{Source} · {(LastPlayed.Date == DateTime.Today ? "today" : LastPlayed.ToString("d MMM"))}";
+
+    StoreDownload? _download;
+
+    public StoreDownload? Download
+    {
+        get => _download;
+        set
+        {
+            if (_download == value) return;
+            bool had = _download != null;
+            _download = value;
+            Changed(nameof(Download));
+            Changed(nameof(Detail));
+            Changed(nameof(DownloadProgress));
+            if (had != (value != null))
+            {
+                Changed(nameof(IsDownloading));
+                Changed(nameof(CanInstall));
+            }
+        }
+    }
+
+    public bool IsDownloading => _download != null;
+    public double DownloadProgress => _download?.Progress ?? 0;
+
+    void Changed(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     public override string ToString() => Name;
 
@@ -178,8 +214,33 @@ partial class MainViewModel
             }
             RefreshGames();
         });
+        _games.IdentityChanged += () => Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            Notify(nameof(SelectedUnsure));
+            Notify(nameof(SelectedUnsureText));
+        });
         RebuildGameList();
     }
+
+    InstallIdentity? SelectedIdentity => _selected == null ? null : _games.Identity?.For(_selected.Key);
+
+    public bool SelectedUnsure => SelectedIdentity is { Unsure: true } && SelectedPcgw != null && IsAutoMatch;
+
+    public string SelectedUnsureText => SelectedPcgw == null ? ""
+        : $"Is this {Regex.Replace(SelectedPcgw.Page, @"s*(.*?)$", "")}? It was matched from {(SelectedIdentity?.Evidence.StartsWith("the folder") == true ? "the folder name" : "its name")}, so it may be the wrong game.";
+
+    public ICommand ConfirmMatch => _confirmMatch ??= new Relay(async _ =>
+    {
+        if (SelectedPcgw is { } info) await SetMatchAsync(info.Page);
+    });
+    ICommand? _confirmMatch;
+
+    public ICommand FixMatch => _fixMatch ??= new Relay(_ =>
+    {
+        if (!GameDetails) ToggleGameDetails.Execute(null);
+        if (!Matching) ToggleMatch.Execute(null);
+    });
+    ICommand? _fixMatch;
 
     void RebuildGameList(string? select = null)
     {
@@ -206,17 +267,31 @@ partial class MainViewModel
                 lock (_cfg.IgnoredGames) ignored = _cfg.IgnoredGames.Contains(g.Key);
                 if (!ignored) items[g.Key] = new GameListItem(g.Key, g.Name, g.Source, g.SteamAppId, g.Exe, default, false);
             }
+        if (_cfg.ShowOwnedGames)
+            foreach (var owned in _games.Steam.Owned)
+            {
+                if (items.ContainsKey(owned.Key) || installed.Contains(owned.Key)) continue;
+                bool ignored;
+                lock (_cfg.IgnoredGames) ignored = _cfg.IgnoredGames.Contains(owned.Key);
+                if (!ignored) items[owned.Key] = new GameListItem(owned.Key, owned.Name, "Steam", owned.AppId, null, owned.LastPlayed, false, installed: false);
+            }
 
+        var favorites = _games.Shelf.Favorites();
+        foreach (var i in items.Values) i.Favorite = favorites.Contains(i.Key);
         var ordered = items.Values
             .Where(i => _gameFilter.Length == 0 || i.Name.Contains(_gameFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(i => _libraryShow switch { 1 => i.Installed, 2 => favorites.Contains(i.Key), _ => true })
             .OrderByDescending(i => i.Running)
+            .ThenByDescending(i => i.Installed)
             .ThenByDescending(i => i.LastPlayed)
             .ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
+        var downloads = _games.Steam.State.Downloads.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
         GameList.Clear();
         foreach (var item in ordered)
         {
+            item.Download = downloads.GetValueOrDefault(item.Key);
             GameList.Add(item);
             _ = LoadIconAsync(item);
         }
@@ -250,6 +325,8 @@ partial class MainViewModel
         _selectedPcgw = null;
         _selectedCover = null;
         _selectedWide = null;
+        _selectedMeta = null;
+        _selectedInject = null;
         _matching = false;
         MatchResults.Clear();
         PickingCover = false;
@@ -275,6 +352,7 @@ partial class MainViewModel
             _selectedLookingUp = true;
             RefreshGames();
             var info = await _games.LookupAsync(item.Key, item.Name, item.SteamAppId, refresh);
+            _games.SyncIdentity();
             if (_selected?.Key != item.Key) return;
             bool renamed = _games.ExistingProfile(item.Key)?.PcgwPage == null && _games.AdoptPcgwTitle(item.Key, info);
             _selectedPcgw = info;
@@ -282,7 +360,24 @@ partial class MainViewModel
             _selectedLookingUp = false;
         }
         RefreshGames();
+        _ = LoadMetadataAsync(item);
+        _ = LoadInjectAsync(item);
         await LoadCoverAsync();
+    }
+
+    GameMetadata? _selectedMeta;
+
+    public string SelectedFacts => _selectedMeta?.Facts ?? "";
+    public bool HasSelectedFacts => SelectedFacts.Length > 0;
+
+    async Task LoadMetadataAsync(GameListItem item)
+    {
+        var appId = item.SteamAppId ?? _games.Library.FirstOrDefault(g => g.Key == item.Key)?.SteamAppId;
+        var meta = await _games.Metadata.ForAsync(item.Key, appId, _selectedPcgw);
+        if (_selected?.Key != item.Key) return;
+        _selectedMeta = meta;
+        Notify(nameof(SelectedFacts));
+        Notify(nameof(HasSelectedFacts));
     }
 
     async Task LoadCoverAsync()
@@ -326,6 +421,7 @@ partial class MainViewModel
         _selectedLookingUp = false;
         _selectedCover = null;
         RefreshGames();
+        _ = LoadInjectAsync(item);
         await LoadCoverAsync();
     }
 
@@ -333,9 +429,9 @@ partial class MainViewModel
     {
         foreach (var p in new[]
                  {
-                     nameof(SelectedGame), nameof(HasSelection), nameof(SelectedName), nameof(SelectedSource), nameof(SelectedIcon),
+                     nameof(SelectedGame), nameof(HasSelection), nameof(SelectedName), nameof(UninstallText), nameof(SelectedPerfRows), nameof(HasSelectedPerfRows), nameof(FavoriteText), nameof(SelectedSource), nameof(SelectedFacts), nameof(HasSelectedFacts), nameof(SelectedIcon),
                      nameof(SelectedRows), nameof(SelectedPcgwUrl), nameof(HasSelectedPcgw), nameof(SelectedVerdict),
-                     nameof(MatchText), nameof(IsAutoMatch), nameof(Matching), nameof(SelectedCover), nameof(HasCover), nameof(SelectedWide), nameof(HasSelectedWide),
+                     nameof(MatchText), nameof(IsAutoMatch), nameof(SelectedUnsure), nameof(SelectedUnsureText), nameof(Matching), nameof(SelectedCover), nameof(HasCover), nameof(SelectedWide), nameof(HasSelectedWide),
                      nameof(HasPromptMod), nameof(PromptModText), nameof(PromptModLinks), nameof(PromptModTitle),
                      nameof(ProfileMode), nameof(OverrideHaptics), nameof(ProfileHaptics), nameof(ProfileHapticsText),
                      nameof(OverrideTriggers), nameof(ProfileTriggers), nameof(ProfileTriggersText), nameof(OverrideLightbar),
@@ -366,6 +462,43 @@ partial class MainViewModel
     }
 
     public bool FilterEmpty => _gameFilter.Length == 0;
+
+    int _libraryShow;
+
+    public int LibraryShow
+    {
+        get => _libraryShow;
+        set
+        {
+            _libraryShow = value;
+            Notify();
+            RebuildGameList();
+        }
+    }
+
+    public string FavoriteText => _selected?.Favorite == true ? "Remove from favorites" : "Add to favorites";
+
+    public ICommand ToggleFavorite => new Relay(_ => { if (_selected != null) SetFavorite(_selected); });
+
+    public ICommand ToggleFavoriteOf => new Relay(p => { if (p is GameListItem item) SetFavorite(item); });
+
+    void SetFavorite(GameListItem item)
+    {
+        _games.Shelf.SetFavorite(item.Key, !item.Favorite);
+        RebuildGameList(item.Key);
+        Notify(nameof(FavoriteText));
+    }
+
+    public bool ShowOwnedGames
+    {
+        get => _cfg.ShowOwnedGames;
+        set
+        {
+            _cfg.ShowOwnedGames = value;
+            Saved();
+            RebuildGameList();
+        }
+    }
 
     public bool ShowInstalledGames
     {

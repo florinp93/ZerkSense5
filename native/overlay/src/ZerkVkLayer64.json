@@ -1,0 +1,14 @@
+{
+    "file_format_version": "1.2.0",
+    "layer": {
+        "name": "VK_LAYER_ZERKSENSE5_overlay",
+        "type": "GLOBAL",
+        "library_path": ".\\ZerkVkLayer64.dll",
+        "api_version": "1.4.369",
+        "implementation_version": "1",
+        "description": "Zerk Sense 5 in-game performance overlay",
+        "functions": {
+            "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion"
+        }
+    }
+}

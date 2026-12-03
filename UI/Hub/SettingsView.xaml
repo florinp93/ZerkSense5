@@ -1,0 +1,195 @@
+<hub:HubScreenView x:Class="ZerkSense5.UI.Hub.SettingsView" x:ClassModifier="internal"
+                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                   xmlns:hub="clr-namespace:ZerkSense5.UI.Hub">
+    <hub:HubScreenView.Resources>
+        <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource HBodyDim}">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="LineHeight" Value="27" />
+            <Setter Property="Margin" Value="24,8,24,8" />
+        </Style>
+        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource HButton}">
+            <Setter Property="MinHeight" Value="48" />
+            <Setter Property="Padding" Value="22,0" />
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+        </Style>
+    </hub:HubScreenView.Resources>
+    <Grid Margin="64,28,64,0">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="400" />
+            <ColumnDefinition Width="56" />
+            <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+            <TextBlock Text="Settings" Style="{StaticResource HH1}" Margin="0,0,0,24" />
+            <StackPanel x:Name="Sections" hub:HubFocus.Group="settings-sections" />
+            <TextBlock Text="{Binding Desktop.VersionText}" Style="{StaticResource HCaption}" Margin="24,24,0,0" />
+        </StackPanel>
+
+        <ScrollViewer x:Name="Scroll" Grid.Column="2" Style="{StaticResource HScroll}" Margin="0,76,0,0">
+            <Grid Margin="0,0,0,48">
+                <StackPanel x:Name="Fullscreen">
+                    <hub:HubToggle Label="Always launch in Couch Mode" Hint="Opens Couch Mode instead of the desktop window, at sign-in and whenever you start Zerk Sense 5" IsOn="{Binding Desktop.StartInCouchMode}" />
+                    <hub:HubToggle Label="Open Couch Mode when a controller connects" Hint="When no game is running" IsOn="{Binding StartOnPad}" />
+                    <hub:HubChoice Label="Display" Choices="{Binding DisplayChoices}" Selected="{Binding Display}" />
+                    <hub:HubLink Label="Quick menu button" Value="PS or Create + Options · View + Menu on Xbox" ShowChevron="False" />
+                    <hub:HubToggle Label="Accent colour follows the game" IsOn="{Binding AdaptiveAccent}" />
+                    <hub:HubToggle Label="Reduce motion" Hint="No zooming, sliding or fading. Windows' own animation setting is also respected." IsOn="{Binding ReducedMotion}" />
+                    <hub:HubToggle Label="Navigation sounds" Hint="A soft tick when you move, and short tones when you select or go back" IsOn="{Binding Desktop.CouchSounds}" />
+                    <hub:HubLink Label="Artwork sources" Value="{Binding ArtworkSources}" Click="OnArtwork" />
+                    <hub:HubLink Label="Switch to the desktop window" Value="Exit Couch Mode" Click="OnDesktop" />
+                </StackPanel>
+
+                <StackPanel x:Name="General" DataContext="{Binding Desktop}">
+                    <hub:HubToggle Label="Start with Windows" IsOn="{Binding StartWithWindows}" />
+                    <hub:HubToggle Label="Start minimized" IsOn="{Binding StartMinimized}" />
+                    <hub:HubToggle Label="Low battery alert" IsOn="{Binding LowBatteryAlert}" />
+                </StackPanel>
+
+                <StackPanel x:Name="Library" DataContext="{Binding Desktop}">
+                    <hub:HubToggle Label="Show installed games" IsOn="{Binding ShowInstalledGames}" />
+                    <TextBlock Text="Game folders" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl ItemsSource="{Binding GameFolders}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <hub:HubLink Label="{Binding Path}" Value="{Binding Detail}" ShowChevron="False" Margin="0,0,140,0" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Remove" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0"
+                                            Command="{Binding DataContext.RemoveGameFolder, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}"
+                                            Visibility="{Binding Auto, Converter={StaticResource Hide}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="No game folders yet." Style="{StaticResource Note}" Visibility="{Binding HasGameFolders, Converter={StaticResource Hide}}" />
+                    <WrapPanel Margin="24,12,0,0">
+                        <Button Style="{StaticResource SmallButton}" Content="Add folder" Command="{Binding AddGameFolder}" />
+                        <Button Style="{StaticResource SmallButton}" Content="Add a game" Command="{Binding AddGame}" />
+                        <Button Style="{StaticResource SmallButton}" Content="Rescan" Command="{Binding RescanGames}" />
+                    </WrapPanel>
+                    <StackPanel Visibility="{Binding HasHiddenGames, Converter={StaticResource Show}}">
+                        <TextBlock Text="{Binding HiddenGamesText}" Style="{StaticResource Note}" />
+                        <Button Style="{StaticResource SmallButton}" Content="Show them again" HorizontalAlignment="Left" Margin="24,0,0,12" Command="{Binding UnhideGames}" />
+                    </StackPanel>
+                    <TextBlock Text="Cover art from SteamGridDB" Style="{StaticResource SectionTitle}" />
+                    <TextBlock Text="Optional. Covers, backgrounds and logos come from Steam and other sources without a key; a SteamGridDB key adds more choice."
+                               Style="{StaticResource Note}" TextWrapping="Wrap" />
+                    <TextBox Style="{StaticResource HTextBox}" Tag="API key" Margin="24,8,24,12" Text="{Binding SteamGridDbKey, UpdateSourceTrigger=PropertyChanged}" />
+                    <WrapPanel Margin="24,0,0,0">
+                        <Button Style="{StaticResource SmallButton}" Content="Test" Command="{Binding TestSteamGridDb}" />
+                        <Button Style="{StaticResource SmallButton}" Content="Get a key" Command="{Binding OpenLink}" CommandParameter="https://www.steamgriddb.com/profile/preferences/api" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding SteamGridDbStatus}" Style="{StaticResource Note}" />
+                </StackPanel>
+
+                <StackPanel x:Name="Accounts" DataContext="{Binding Desktop}">
+                    <Border Style="{StaticResource HPanel}" Margin="0,0,0,20">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="STEAM" Style="{StaticResource HOverline}" />
+                                <TextBlock Text="{Binding SteamStatusText}" Style="{StaticResource HH2}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding SteamDetail}" Style="{StaticResource HBodyDim}" FontSize="19" LineHeight="27" Margin="0,8,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding SteamMessage}" Style="{StaticResource HBody}" Foreground="{StaticResource HWarning}" FontSize="19" Margin="0,10,0,0" TextWrapping="Wrap"
+                                           Visibility="{Binding HasSteamMessage, Converter={StaticResource Show}}" />
+                                <WrapPanel Margin="0,20,0,0">
+                                    <Button Style="{StaticResource HPrimaryButton}" Content="{Binding SteamSignInText}" Command="{Binding SteamSignIn}" Margin="0,0,12,0"
+                                            Visibility="{Binding SteamCanSignIn, Converter={StaticResource Show}}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Cancel" Command="{Binding SteamCancel}"
+                                            Visibility="{Binding SteamSigningIn, Converter={StaticResource Show}}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Update now" Command="{Binding SteamRefresh}" IsEnabled="{Binding SteamIdle}"
+                                            Visibility="{Binding SteamSignedIn, Converter={StaticResource Show}}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Sign out" Command="{Binding SteamSignOut}"
+                                            Visibility="{Binding SteamSignedIn, Converter={StaticResource Show}}" />
+                                </WrapPanel>
+                            </StackPanel>
+                            <Border Grid.Column="1" Width="300" Height="300" Background="{StaticResource HText}" CornerRadius="10" Padding="10" Margin="32,0,0,0" VerticalAlignment="Top"
+                                    Visibility="{Binding HasSteamQr, Converter={StaticResource Show}}">
+                                <Image Source="{Binding SteamQr}" RenderOptions.BitmapScalingMode="NearestNeighbor" Stretch="Uniform" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <hub:HubToggle Label="Show games you own but haven't installed" Hint="Install starts the download in Steam, in the background, to its default drive" IsOn="{Binding ShowOwnedGames}" />
+                    <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap"
+                               Text="Sign-in uses Steam's QR code, the same as the Steam app, so no password is typed here. It is stored encrypted for your Windows account on this PC and only used to read your game list." />
+                </StackPanel>
+
+                <StackPanel x:Name="Overlay" DataContext="{Binding Desktop}">
+                    <hub:HubToggle Label="Show the overlay when a game starts" IsOn="{Binding ShowOverlay}" />
+                    <hub:HubSlider Label="How long it stays" Minimum="3" Maximum="30" Step="1" Value="{Binding OverlaySeconds}" ValueText="{Binding OverlaySecondsText}" />
+                    <hub:HubToggle Label="Detect other fullscreen games" IsOn="{Binding DetectFullscreenApps}" />
+                    <Button Style="{StaticResource SmallButton}" Content="Preview the overlay" HorizontalAlignment="Left" Margin="24,16,0,0" Command="{Binding ShowOverlayNow}" />
+                </StackPanel>
+
+                <StackPanel x:Name="PerfOverlay">
+                    <hub:HubToggle Label="Record performance while playing" Hint="Saves each game session (frame rate, 1% lows, CPU, GPU) to Performance, My sessions, when the game closes" IsOn="{Binding Desktop.RecordPerformance}" />
+                    <hub:HubToggle Label="Show the overlay when a game starts" IsOn="{Binding Desktop.ShowPerfOverlay}" />
+                    <hub:HubToggle Label="Draw it inside the game when that is safe" IsOn="{Binding Desktop.InGameOverlay}" />
+                    <TextBlock Text="Layout, position, size and what it shows, with a live preview, are in Performance." Style="{StaticResource Note}" TextWrapping="Wrap" />
+                    <Button Style="{StaticResource SmallButton}" Content="Open performance overlay settings" HorizontalAlignment="Left" Margin="24,12,0,0" Click="OnPerfOverlay" />
+                </StackPanel>
+
+                <StackPanel x:Name="Connection" DataContext="{Binding Desktop}">
+                    <Border Style="{StaticResource HPanel}" Margin="0,0,0,20">
+                        <StackPanel>
+                            <TextBlock Text="{Binding DriversText}" Style="{StaticResource HBody}" />
+                            <TextBlock Text="{Binding VirtualText}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding HidHideText}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding RateText, StringFormat='Bluetooth link: {0}'}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,4,0,0" />
+                            <Button Style="{StaticResource SmallButton}" Content="Manage" HorizontalAlignment="Left" Margin="0,16,0,0" Command="{Binding OpenSetup}" />
+                        </StackPanel>
+                    </Border>
+                    <hub:HubToggle Label="Hide the Bluetooth controller" Hint="Games see only the virtual controller" IsOn="{Binding UseHidHide}" />
+                    <TextBlock Text="usbip.exe location" Style="{StaticResource SectionTitle}" />
+                    <Grid Margin="24,0,24,0">
+                        <TextBox Style="{StaticResource HTextBox}" Tag="Found automatically" Text="{Binding UsbipPath, UpdateSourceTrigger=LostFocus}" Margin="0,0,140,0" />
+                        <Button Style="{StaticResource SmallButton}" Content="Browse" HorizontalAlignment="Right" Margin="0" Command="{Binding BrowseUsbip}" />
+                    </Grid>
+                    <TextBlock Text="USB/IP port" Style="{StaticResource SectionTitle}" />
+                    <TextBox Style="{StaticResource HTextBox}" Tag="3240" Margin="24,0,24,0" Width="260" HorizontalAlignment="Left" Text="{Binding UsbipPort, UpdateSourceTrigger=LostFocus}" />
+                </StackPanel>
+
+                <StackPanel x:Name="Mods" DataContext="{Binding Desktop}">
+                    <hub:HubToggle Label="DSX mods" Hint="{Binding DsxText}" IsOn="{Binding DsxMods}" />
+                </StackPanel>
+
+                <StackPanel x:Name="Updates" DataContext="{Binding Desktop}">
+                    <Border Style="{StaticResource HPanel}" Margin="0,0,0,20">
+                        <StackPanel>
+                            <TextBlock Text="{Binding CurrentVersionText}" Style="{StaticResource HBody}" />
+                            <TextBlock Text="{Binding UpdateStatus}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,6,0,0" />
+                            <WrapPanel Margin="0,16,0,0">
+                                <Button Style="{StaticResource HPrimaryButton}" Content="{Binding InstallUpdateText}" Command="{Binding InstallUpdate}" IsEnabled="{Binding CanInstallUpdate}"
+                                        Visibility="{Binding UpdateAvailable, Converter={StaticResource Show}}" Margin="0,0,12,0" />
+                                <Button Style="{StaticResource SmallButton}" Content="Check now" Command="{Binding CheckUpdates}" Margin="0" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <hub:HubToggle Label="Check for updates automatically" IsOn="{Binding AutoCheckUpdates}" />
+                    <hub:HubToggle Label="Include alpha and beta versions" IsOn="{Binding IncludePrereleases}" />
+                </StackPanel>
+
+                <ItemsControl x:Name="Log" DataContext="{Binding Desktop}" ItemsSource="{Binding LogLines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Time}" Style="{StaticResource HCaption}" FontFamily="Cascadia Mono, Consolas" />
+                                <TextBlock Grid.Column="1" Text="{Binding Tag}" Style="{StaticResource HCaption}" Foreground="{Binding TagBrush}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Message}" Style="{StaticResource HBody}" FontSize="18" LineHeight="24" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</hub:HubScreenView>

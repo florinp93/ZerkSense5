@@ -1,0 +1,317 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:hub="clr-namespace:ZerkSense5.UI.Hub">
+
+    <Color x:Key="HBgColor">#090C12</Color>
+    <Color x:Key="HSurfaceColor">#121823</Color>
+    <Color x:Key="HElevatedColor">#1C2635</Color>
+    <Color x:Key="HAccentColor">#8DBAFF</Color>
+    <Color x:Key="HTextColor">#F2F4F8</Color>
+    <Color x:Key="HDimColor">#98A4B7</Color>
+    <Color x:Key="HSuccessColor">#6DD6AA</Color>
+    <Color x:Key="HWarningColor">#EDBB71</Color>
+    <Color x:Key="HErrorColor">#E77A80</Color>
+
+    <SolidColorBrush x:Key="HBg" Color="{StaticResource HBgColor}" />
+    <SolidColorBrush x:Key="HSurface" Color="{StaticResource HSurfaceColor}" />
+    <SolidColorBrush x:Key="HElevated" Color="{StaticResource HElevatedColor}" />
+    <SolidColorBrush x:Key="HText" Color="{StaticResource HTextColor}" />
+    <SolidColorBrush x:Key="HDim" Color="{StaticResource HDimColor}" />
+    <SolidColorBrush x:Key="HFaint" Color="#5D6879" />
+    <SolidColorBrush x:Key="HSuccess" Color="{StaticResource HSuccessColor}" />
+    <SolidColorBrush x:Key="HWarning" Color="{StaticResource HWarningColor}" />
+    <SolidColorBrush x:Key="HError" Color="{StaticResource HErrorColor}" />
+    <SolidColorBrush x:Key="HGlass" Color="#1AF2F4F8" />
+    <SolidColorBrush x:Key="HGlassStrong" Color="#2EF2F4F8" />
+    <SolidColorBrush x:Key="HRule" Color="#14F2F4F8" />
+    <SolidColorBrush x:Key="HScrim" Color="#CC090C12" />
+
+    <Style x:Key="HProgress" TargetType="ProgressBar">
+        <Setter Property="Minimum" Value="0" />
+        <Setter Property="Maximum" Value="1" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid x:Name="PART_Track">
+                        <Border CornerRadius="4" Background="{StaticResource HGlassStrong}" />
+                        <Border x:Name="PART_Indicator" CornerRadius="4" Background="{StaticResource HSuccess}" HorizontalAlignment="Left" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <FontFamily x:Key="HDisplay">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="HFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="HIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <Style x:Key="HDisplayText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HDisplay}" />
+        <Setter Property="FontSize" Value="52" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource HText}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+        <Setter Property="LineHeight" Value="58" />
+    </Style>
+    <Style x:Key="HH1" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HDisplay}" />
+        <Setter Property="FontSize" Value="40" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource HText}" />
+    </Style>
+    <Style x:Key="HH2" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HDisplay}" />
+        <Setter Property="FontSize" Value="27" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource HText}" />
+    </Style>
+    <Style x:Key="HBody" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HFont}" />
+        <Setter Property="FontSize" Value="21" />
+        <Setter Property="Foreground" Value="{StaticResource HText}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+        <Setter Property="LineHeight" Value="30" />
+    </Style>
+    <Style x:Key="HBodyDim" TargetType="TextBlock" BasedOn="{StaticResource HBody}">
+        <Setter Property="Foreground" Value="{StaticResource HDim}" />
+    </Style>
+    <Style x:Key="HCaption" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HFont}" />
+        <Setter Property="FontSize" Value="17" />
+        <Setter Property="Foreground" Value="{StaticResource HDim}" />
+    </Style>
+    <Style x:Key="HOverline" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HFont}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource HDim}" />
+        <Setter Property="Typography.Capitals" Value="AllSmallCaps" />
+    </Style>
+    <Style x:Key="HIcon" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HIcons}" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="Foreground" Value="{StaticResource HText}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="HFocusBase" TargetType="FrameworkElement">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="hub:HubFocus.IsTarget" Value="True" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+    </Style>
+
+    <Style x:Key="HButton" TargetType="Button" BasedOn="{StaticResource HFocusBase}">
+        <Setter Property="Foreground" Value="{StaticResource HText}" />
+        <Setter Property="Background" Value="{StaticResource HGlass}" />
+        <Setter Property="FontFamily" Value="{StaticResource HFont}" />
+        <Setter Property="FontSize" Value="21" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="56" />
+        <Setter Property="Padding" Value="28,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="hub:HubFocus.IsCurrent" Value="True">
+                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HText}" />
+                            <Setter TargetName="Content" Property="TextElement.Foreground" Value="{StaticResource HBg}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="HPrimaryButton" TargetType="Button" BasedOn="{StaticResource HButton}">
+        <Setter Property="Background" Value="{DynamicResource HAccent}" />
+        <Setter Property="Foreground" Value="{StaticResource HBg}" />
+        <Setter Property="Padding" Value="40,0" />
+    </Style>
+
+    <Style x:Key="HIconButton" TargetType="Button" BasedOn="{StaticResource HButton}">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Width" Value="56" />
+        <Setter Property="FontFamily" Value="{StaticResource HIcons}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="22" />
+    </Style>
+
+    <Style x:Key="HChip" TargetType="Button" BasedOn="{StaticResource HButton}">
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="Padding" Value="22,0" />
+        <Setter Property="FontSize" Value="19" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="24" Padding="{TemplateBinding Padding}"
+                            BorderBrush="{StaticResource HGlassStrong}" BorderThickness="1.5">
+                        <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="On">
+                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HGlassStrong}" />
+                            <Setter TargetName="Body" Property="BorderBrush" Value="Transparent" />
+                        </Trigger>
+                        <Trigger Property="hub:HubFocus.IsCurrent" Value="True">
+                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HText}" />
+                            <Setter TargetName="Body" Property="BorderBrush" Value="{StaticResource HText}" />
+                            <Setter TargetName="Content" Property="TextElement.Foreground" Value="{StaticResource HBg}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="HNavItem" TargetType="Button" BasedOn="{StaticResource HFocusBase}">
+        <Setter Property="Foreground" Value="{StaticResource HDim}" />
+        <Setter Property="FontFamily" Value="{StaticResource HFont}" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="Transparent" Margin="0,0,40,0">
+                        <Border x:Name="Pill" CornerRadius="22" Background="Transparent" Margin="-18,0" Height="44" />
+                        <ContentPresenter x:Name="Label" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <Border x:Name="Bar" Height="3" CornerRadius="1.5" Background="{DynamicResource HAccent}" VerticalAlignment="Bottom"
+                                Margin="0,0,0,-10" Opacity="0" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="On">
+                            <Setter TargetName="Label" Property="TextElement.Foreground" Value="{StaticResource HText}" />
+                            <Setter TargetName="Bar" Property="Opacity" Value="1" />
+                        </Trigger>
+                        <Trigger Property="hub:HubFocus.IsCurrent" Value="True">
+                            <Setter TargetName="Pill" Property="Background" Value="{StaticResource HText}" />
+                            <Setter TargetName="Label" Property="TextElement.Foreground" Value="{StaticResource HBg}" />
+                            <Setter TargetName="Bar" Property="Opacity" Value="0" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="HTile" TargetType="Button" BasedOn="{StaticResource HFocusBase}">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="hub:HubFocus.Scales" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="Ring" CornerRadius="10" Margin="-6" BorderThickness="3" BorderBrush="{StaticResource HText}" Opacity="0" />
+                        <Border x:Name="Shadow" CornerRadius="6" Background="{StaticResource HBg}" Opacity="0">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.7" Color="Black" />
+                            </Border.Effect>
+                        </Border>
+                        <ContentPresenter />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="hub:HubFocus.IsCurrent" Value="True">
+                            <Setter TargetName="Ring" Property="Opacity" Value="1" />
+                            <Setter TargetName="Shadow" Property="Opacity" Value="1" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="HRow" TargetType="Button" BasedOn="{StaticResource HFocusBase}">
+        <Setter Property="Foreground" Value="{StaticResource HText}" />
+        <Setter Property="FontFamily" Value="{StaticResource HFont}" />
+        <Setter Property="FontSize" Value="21" />
+        <Setter Property="MinHeight" Value="68" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Body" Background="Transparent" CornerRadius="8" Padding="24,10">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HGlass}" />
+                        </Trigger>
+                        <Trigger Property="Tag" Value="On">
+                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HGlass}" />
+                        </Trigger>
+                        <Trigger Property="hub:HubFocus.IsCurrent" Value="True">
+                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HElevated}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="HPanel" TargetType="Border">
+        <Setter Property="Background" Value="#B3121823" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="32,28" />
+    </Style>
+
+    <Style TargetType="ScrollViewer" x:Key="HScroll">
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="PanningMode" Value="Both" />
+    </Style>
+
+    <Style x:Key="HTextBox" TargetType="TextBox" BasedOn="{StaticResource HFocusBase}">
+        <Setter Property="Foreground" Value="{StaticResource HText}" />
+        <Setter Property="CaretBrush" Value="{StaticResource HText}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource HAccent}" />
+        <Setter Property="FontFamily" Value="{StaticResource HFont}" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Body" Background="{StaticResource HGlass}" CornerRadius="28" Height="56" Padding="24,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE721;" Style="{StaticResource HIcon}" Foreground="{StaticResource HDim}" Margin="0,0,16,0" />
+                            <TextBlock x:Name="Hint" Grid.Column="1" Text="{TemplateBinding Tag}" Foreground="{StaticResource HFaint}"
+                                       VerticalAlignment="Center" Visibility="Collapsed" />
+                            <ScrollViewer x:Name="PART_ContentHost" Grid.Column="1" VerticalAlignment="Center" Focusable="False" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="hub:HubFocus.IsCurrent" Value="True">
+                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HElevated}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

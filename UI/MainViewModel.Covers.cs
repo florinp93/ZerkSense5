@@ -194,6 +194,7 @@ partial class MainViewModel
             if (_cfg.SteamGridDbKey == value.Trim()) return;
             _cfg.SteamGridDbKey = value.Trim();
             _games.SteamGridDb.KeyChanged();
+            _games.Art.SteamGridDbChanged();
             SteamGridDbStatus = "";
             Notify(nameof(SteamGridDbConfigured));
             Notify(nameof(NoCoverResults));
@@ -303,19 +304,48 @@ partial class MainViewModel
         Notify(nameof(HasCustomCover));
     }
 
-    async Task<ImageSource?> CoverForAsync(string key, string name, int? steamAppId, string? pcgwUrl)
+    int _coverPixels, _widePixels;
+
+    static int Pixels(double tile) => (int)Math.Ceiling(tile * GameArt.Scale / 60) * 60;
+
+    public static int CoverPixelsFor(int tileSize) => Pixels(144 * tileSize / 100.0);
+
+    int CoverPixels => _coverPixels = Math.Max(_coverPixels, CoverPixelsFor(_cfg.LibraryTileSize));
+    int WidePixels => _widePixels = Math.Max(_widePixels, Pixels(262 * _cfg.LibraryTileSize / 100.0));
+
+    void GrowArt()
     {
-        if (_games.ExistingProfile(key)?.CoverUrl is { Length: > 0 } url && await GameArt.UrlAsync(url) is { } picked) return picked;
-        if (steamAppId != null && await GameArt.CoverAsync(steamAppId, null) is { } steam) return steam;
-        if (await _games.SteamGridDb.AutoCoverAsync(key, name) is { } auto && await GameArt.UrlAsync(auto) is { } grid) return grid;
-        return string.IsNullOrEmpty(pcgwUrl) ? null : await GameArt.CoverAsync(null, pcgwUrl);
+        int cover = _coverPixels, wide = _widePixels;
+        if (CoverPixels == cover && WidePixels == wide) return;
+        if (cover != _coverPixels) GameArt.DropArt(cover);
+        if (wide != _widePixels) GameArt.DropArt(wide);
+        foreach (var item in GameList.ToList())
+        {
+            if (WideArt && item.WideLoaded) _ = ReloadWideAsync(item);
+            else if (!WideArt) _ = ReloadCoverAsync(item);
+        }
     }
 
-    async Task<ImageSource?> WideForAsync(string key, string name, int? steamAppId)
+    async Task ReloadCoverAsync(GameListItem item)
     {
-        if (_games.ExistingProfile(key)?.WideUrl is { Length: > 0 } url && await GameArt.UrlAsync(url) is { } picked) return picked;
-        if (steamAppId is int id && await GameArt.SteamWideAsync(id) is { } steam) return steam;
-        if (await _games.SteamGridDb.AutoCoverAsync(key, name, wide: true) is { } auto && await GameArt.UrlAsync(auto) is { } grid) return grid;
-        return null;
+        if (await CoverForAsync(item.Key, item.Name, item.SteamAppId, null) is { } cover) item.Cover = cover;
     }
+
+    async Task ReloadWideAsync(GameListItem item)
+    {
+        if (await WideForAsync(item.Key, item.Name, item.SteamAppId) is { } wide) item.Wide = wide;
+    }
+
+    ArtSubject SubjectFor(string key, string name, int? steamAppId, string? pcgwUrl)
+    {
+        var lib = _games.Library.FirstOrDefault(g => g.Key == key);
+        int? pcgwSteam = _games.Identity?.For(key) is { Unsure: false } && _games.ExistingProfile(key)?.PcgwPage != PcgwClient.NoPage ? _games.Pcgw.Cached(key)?.SteamAppId : null;
+        return new ArtSubject(key, name, steamAppId ?? lib?.SteamAppId ?? pcgwSteam, lib?.InstallDir, pcgwUrl);
+    }
+
+    async Task<ImageSource?> CoverForAsync(string key, string name, int? steamAppId, string? pcgwUrl) =>
+        await GameArt.ArtAsync(_games.Art, await _games.Art.FileAsync(SubjectFor(key, name, steamAppId, pcgwUrl), Games.ArtKind.Cover), CoverPixels);
+
+    async Task<ImageSource?> WideForAsync(string key, string name, int? steamAppId) =>
+        await GameArt.ArtAsync(_games.Art, await _games.Art.FileAsync(SubjectFor(key, name, steamAppId, null), Games.ArtKind.Wide), WidePixels);
 }

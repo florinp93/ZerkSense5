@@ -57,7 +57,14 @@ sealed class PerfOverlayWindow : Window
     }
 
     public PerfSnapshot? Last { get; private set; }
-    public bool IsOn => IsVisible;
+    public InGameHost? InGame { get; set; }
+    public OverlayFrame? InGameFrame => !_demo && _on && Last != null ? Frame() : null;
+    public bool IsOn => _on;
+
+    bool _on;
+    bool _wasInGame = true;
+
+    bool DrawnInGame => InGame is { Drawing: true } host && _game != null && host.Process == _game;
 
     public void ShowFor(int? game)
     {
@@ -65,7 +72,8 @@ sealed class PerfOverlayWindow : Window
         if (!_demo) _monitor.Start();
         Retarget();
         Last = null;
-        if (!IsVisible) Show();
+        _on = true;
+        if (!IsVisible && !DrawnInGame) Show();
         Tick();
         Place();
         _timer.Start();
@@ -74,6 +82,7 @@ sealed class PerfOverlayWindow : Window
     public void Off()
     {
         _timer.Stop();
+        _on = false;
         Hide();
         Last = null;
         if (!_demo) _monitor.Stop();
@@ -82,7 +91,7 @@ sealed class PerfOverlayWindow : Window
     public void SetGame(int? game)
     {
         _game = game;
-        if (IsVisible) Retarget();
+        if (_on) Retarget();
     }
 
     public void ApplySettings()
@@ -102,6 +111,36 @@ sealed class PerfOverlayWindow : Window
         bool gpu = _cfg.PerfMetrics.Contains(PerfMetric.Gpu) || _cfg.PerfMetrics.Contains(PerfMetric.Vram);
         Last = _demo ? PerfSnapshot.Sample(_clock.Elapsed.TotalSeconds) : _monitor.Snapshot(gpu);
         _model.Update(Last, numbers: true);
+        bool inGame = DrawnInGame;
+        if (inGame != _wasInGame && !_demo)
+        {
+            _wasInGame = inGame;
+            Log.Info(inGame ? "Performance overlay: drawn inside the game, window hidden" : "Performance overlay: shown as a window on top of the game");
+        }
+        if (inGame) Hide();
+        else if (!IsVisible) Show();
+    }
+
+    OverlayFrame Frame()
+    {
+        var rows = new List<(string, string)>();
+        if (_model.ShowFrameTime) rows.Add(("Frame time", _model.FrameTimeText));
+        if (_model.ShowLow1) rows.Add(("1% low", _model.Low1Text));
+        if (_model.ShowLow01) rows.Add(("0.1% low", _model.Low01Text));
+        if (_model.ShowApi) rows.Add(("API", ApiText()));
+        if (_model.ShowGpu) rows.Add(("GPU", _model.GpuText));
+        if (_model.ShowVram) rows.Add(("VRAM", _model.VramText));
+        if (_model.ShowCpu) rows.Add(("CPU", _model.CpuText));
+        if (_model.ShowRam) rows.Add(("RAM", _model.RamText));
+        return new OverlayFrame(true, _cfg.PerfPosition, _cfg.PerfLayout == 0, _cfg.PerfScale / 100f, _cfg.PerfBackground * 0.009f, 0xFF8DBAFF,
+            _model.FpsText, rows, _model.ShowGraph ? _model.Graph : []);
+    }
+
+    string ApiText()
+    {
+        var seen = Last?.Api;
+        bool unsure = seen == null || seen == GraphicsApi.Dxgi || seen == GraphicsApi.VulkanOrOpenGl;
+        return unsure && InGame?.Api is { } detected && detected != GraphicsApi.Dxgi && detected != GraphicsApi.VulkanOrOpenGl ? detected.Short : _model.ApiText;
     }
 
     void Retarget()
@@ -147,28 +186,105 @@ sealed class PerfOverlayWindow : Window
 sealed class PerfOverlayController : IDisposable
 {
     readonly PerfMonitor _monitor = new();
+
+    public PerfMonitor Monitor => _monitor;
     readonly PerfOverlayWindow _window;
     readonly Config _cfg;
     readonly GameManager _games;
     int? _game;
     bool _manual;
 
-    public PerfOverlayController(Config cfg, GameManager games, bool demo)
+    readonly Action? _remote;
+    bool _remoteOn;
+
+    public PerfOverlayController(Config cfg, GameManager games, bool demo, Action? remote = null)
     {
         _cfg = cfg;
         _games = games;
-        _window = new PerfOverlayWindow(_monitor, cfg, demo);
+        _remote = remote;
+        _window = new PerfOverlayWindow(_monitor, cfg, demo || remote != null);
+        if (!demo && remote == null)
+        {
+            InGame = new InGameHost(cfg, games, InGameAllowed) { Frame = () => _window.InGameFrame };
+            _window.InGame = InGame;
+        }
+        _inGameSetting = cfg.InGameOverlay;
+        if (!demo && remote == null) Task.Run(() => VulkanLayer.Refresh(cfg.InGameOverlay));
+    }
+
+    bool _inGameSetting;
+
+    public InGameHost? InGame { get; }
+
+    InjectionCheck? _check;
+    int _checkPid;
+    PcgwInfo? _checkPcgw;
+    bool _checking;
+
+    static string? LoaderPath(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.MainModule?.FileName;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    bool InGameAllowed(int pid)
+    {
+        var s = _games.Current;
+        if (s == null || s.Game.ProcessId != pid || s.LookingUp) return false;
+        if (_check != null && _checkPid == pid && ReferenceEquals(_checkPcgw, s.Pcgw)) return InjectionSafety.Allowed(_check, s.Profile);
+        if (_checking) return false;
+        _checking = true;
+        var pcgw = s.Pcgw;
+        string? dir = _games.Library.FirstOrDefault(g => g.Key == s.Game.Key)?.InstallDir ?? Path.GetDirectoryName(s.Game.ExePath);
+        Task.Run(() => InjectionSafety.Check(dir, pcgw)).ContinueWith(t =>
+        {
+            _checking = false;
+            if (t.Status != TaskStatus.RanToCompletion) return;
+            _check = t.Result;
+            _checkPid = pid;
+            _checkPcgw = pcgw;
+            string choice = s.Profile.InjectOverlay is { } own ? $", set {(own ? "on" : "off")} for this game" : "";
+            bool allowed = InjectionSafety.Allowed(t.Result, s.Profile);
+            string exe = s.Game.ExePath, key = s.Game.Key, name = s.Game.Name;
+            Task.Run(() =>
+            {
+                string? loader = LoaderPath(pid);
+                Log.Info($"{name}: detected at {exe}; the process reports {loader ?? "nothing (not readable)"}");
+                VulkanLayer.Set(key, [exe, loader], allowed, _cfg.InGameOverlay);
+            });
+            Log.Info($"In-game overlay for {s.Game.Name}: {(InjectionSafety.Allowed(t.Result, s.Profile) ? "allowed" : "not used")} ({t.Result.Reason}{choice})");
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+        return false;
     }
 
     public event Action? Changed;
 
-    public bool IsOn => _window.IsOn;
+    public bool IsOn => _remote != null ? _remoteOn : _window.IsOn;
+
+    public void RemoteState(bool on)
+    {
+        if (_remoteOn == on) return;
+        _remoteOn = on;
+        Changed?.Invoke();
+    }
     public PerfSnapshot? Live => _window.IsOn ? _window.Last : null;
     public string LiveName => _games.Current?.Game.Name ?? "the app in front";
     public FrameworkElement? Visual => _window.Content as FrameworkElement;
 
     public void Toggle()
     {
+        if (_remote != null)
+        {
+            _remote();
+            return;
+        }
         if (IsOn)
         {
             _manual = false;
@@ -186,11 +302,20 @@ sealed class PerfOverlayController : IDisposable
 
     public void GameChanged()
     {
+        if (_remote != null) return;
         int? pid = _games.Current?.Game.ProcessId is int p and > 0 ? p : null;
         if (pid == _game) return;
+        if (pid is int started) InGameAllowed(started);
+        InGame?.GameChanged();
+        int? previous = _game;
         _game = pid;
         if (pid != null && _cfg.ShowPerfOverlay && !IsOn) _window.ShowFor(pid);
-        else if (pid == null && IsOn && !_manual) _window.Off();
+        else if (pid == null && IsOn && (previous != null || !_manual))
+        {
+            _manual = false;
+            _window.Off();
+            Log.Info("Performance overlay hidden, the game closed");
+        }
         else _window.SetGame(pid);
         Changed?.Invoke();
     }
@@ -198,6 +323,18 @@ sealed class PerfOverlayController : IDisposable
     public void SettingsChanged()
     {
         _window.ApplySettings();
+        InGame?.GameChanged();
+        if (_remote == null && _inGameSetting != _cfg.InGameOverlay)
+        {
+            _inGameSetting = _cfg.InGameOverlay;
+            bool on = _inGameSetting;
+            Task.Run(() => VulkanLayer.Refresh(on));
+        }
+        if (_remote != null)
+        {
+            Changed?.Invoke();
+            return;
+        }
         if (_cfg.ShowPerfOverlay && _game != null && !IsOn) _window.ShowFor(_game);
         else if (!_cfg.ShowPerfOverlay && IsOn && !_manual) _window.Off();
         Changed?.Invoke();
@@ -205,6 +342,7 @@ sealed class PerfOverlayController : IDisposable
 
     public void Dispose()
     {
+        InGame?.Dispose();
         _window.Close();
         _monitor.Dispose();
     }

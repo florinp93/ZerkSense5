@@ -36,6 +36,7 @@ sealed class GameProfile
     public int? AudioHapticsGate { get; set; }
     public int? AudioHapticsSmoothness { get; set; }
     public bool? TouchpadMouse { get; set; }
+    public bool? InjectOverlay { get; set; }
     public bool? Bindings { get; set; }
     public GyroMode? GyroMode { get; set; }
     public int? GyroSensitivity { get; set; }

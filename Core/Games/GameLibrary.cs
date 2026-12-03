@@ -55,6 +55,15 @@ static class GameLibrary
             if (!File.Exists(c.Exe)) continue;
             games.Insert(0, new LibraryGame(CustomKey(c.Exe), c.Name, "Added manually", null, Path.GetDirectoryName(c.Exe)!, c.Exe));
         }
+        var where = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < games.Count; i++)
+        {
+            var g = games[i];
+            if (g.SteamAppId != null || !(g.Key.StartsWith("exe:") || g.Key.StartsWith("dir:"))) continue;
+            string place = (g.Exe ?? g.InstallDir).TrimEnd(Path.DirectorySeparatorChar);
+            if (!where.TryAdd(g.Key, place) && !string.Equals(where[g.Key], place, StringComparison.OrdinalIgnoreCase))
+                games[i] = g with { Key = g.Key + "#" + PathTag(place) };
+        }
         return games
             .Where(g => Directory.Exists(g.InstallDir))
             .GroupBy(g => g.SteamAppId is int id ? "steam-app:" + id : g.Key)
@@ -62,28 +71,52 @@ static class GameLibrary
             .ToList();
     }
 
+    static string PathTag(string path) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(path.ToLowerInvariant())))[..6].ToLowerInvariant();
+
     public static string CustomKey(string exe) => "exe:" + Path.GetFileName(exe).ToLowerInvariant();
 
-    static IEnumerable<LibraryGame> Steam()
+    public static string SteamPath()
     {
         string? steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
         steam ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam");
-        var libraries = new List<string> { Path.Combine(steam.Replace('/', '\\'), "steamapps") };
-        var vdf = Path.Combine(libraries[0], "libraryfolders.vdf");
-        if (File.Exists(vdf))
-            foreach (Match m in Regex.Matches(File.ReadAllText(vdf), @"""path""\s+""([^""]+)"""))
-                libraries.Add(Path.Combine(m.Groups[1].Value.Replace(@"\\", @"\"), "steamapps"));
+        return steam.Replace('/', '\\');
+    }
 
-        foreach (var lib in libraries.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
+    public static List<string> SteamLibraries()
+    {
+        var libraries = new List<string> { Path.Combine(SteamPath(), "steamapps") };
+        var vdf = Path.Combine(libraries[0], "libraryfolders.vdf");
+        try
+        {
+            if (File.Exists(vdf))
+                foreach (Match m in Regex.Matches(File.ReadAllText(vdf), @"""path""\s+""([^""]+)"""))
+                    libraries.Add(Path.Combine(m.Groups[1].Value.Replace(@"\\", @"\"), "steamapps"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+        return libraries.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToList();
+    }
+
+    public static bool IsSteamTool(string name) => SteamTools.Any(t => name.StartsWith(t, StringComparison.OrdinalIgnoreCase));
+
+    static IEnumerable<LibraryGame> Steam()
+    {
+        foreach (var lib in SteamLibraries())
             foreach (var acf in Directory.EnumerateFiles(lib, "appmanifest_*.acf"))
             {
                 var text = File.ReadAllText(acf);
                 if (!int.TryParse(Vdf(text, "appid"), out int id)) continue;
                 string name = Vdf(text, "name") ?? "", dir = Vdf(text, "installdir") ?? "";
-                if (name.Length == 0 || dir.Length == 0 || SteamTools.Any(t => name.StartsWith(t, StringComparison.OrdinalIgnoreCase))) continue;
+                if (name.Length == 0 || dir.Length == 0 || IsSteamTool(name)) continue;
+                if (!SteamInstalled(text)) continue;
                 yield return new LibraryGame($"steam:{id}", name, "Steam", id, Path.Combine(lib, "common", dir));
             }
     }
+
+    public static bool SteamInstalled(string manifest) =>
+        !int.TryParse(Vdf(manifest, "StateFlags"), out int flags) || (flags & 4) != 0 || Vdf(manifest, "buildid") is { } build && build != "0";
 
     public static string? Vdf(string text, string key)
     {

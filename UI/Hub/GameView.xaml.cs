@@ -1,0 +1,175 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using ZerkSense5.Games;
+
+namespace ZerkSense5.UI.Hub;
+
+sealed partial class GameView : HubScreenView
+{
+    readonly List<Button> _tabs = new();
+    readonly List<int> _tabPanels = new();
+    FrameworkElement[] _panels = [];
+    HubGame? _shown;
+
+    public GameView()
+    {
+        InitializeComponent();
+        _panels = [Overview, Performance, Recommended, Controller, Information, Media, Launch, Store];
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is not HubViewModel vm) return;
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(HubViewModel.DetailsTab)) ShowTab();
+                if (e.PropertyName == nameof(HubViewModel.Details)) Load();
+            };
+        };
+    }
+
+    void BuildTabs()
+    {
+        Tabs.Children.Clear();
+        _tabs.Clear();
+        _tabPanels.Clear();
+        var game = Vm.Details;
+        var list = new List<(string Name, int Panel)> { ("Overview", 0) };
+        if (HubFeatures.Store && game?.HasOffers == true) list.Add(("Store", 7));
+        list.AddRange([("Performance", 1), ("Recommended settings", 2), ("Controller", 3), ("Information", 4), ("Media", 5)]);
+        if (game?.Installed != false) list.Add((game?.IsEmulated == true ? "Emulation" : "Launch options", 6));
+        foreach (var (name, panel) in list)
+        {
+            var b = new Button { Content = name, Style = (Style)FindResource("HNavItem"), FontSize = 21 };
+            b.Click += (_, _) => Vm.DetailsTab = panel;
+            _tabs.Add(b);
+            _tabPanels.Add(panel);
+            Tabs.Children.Add(b);
+        }
+    }
+
+    void ShowTab()
+    {
+        for (int i = 0; i < _panels.Length; i++) _panels[i].Visibility = i == Vm.DetailsTab ? Visibility.Visible : Visibility.Collapsed;
+        for (int i = 0; i < _tabs.Count; i++) _tabs[i].Tag = _tabPanels[i] == Vm.DetailsTab ? "On" : null;
+    }
+
+    public void ShowStore()
+    {
+        Vm.DetailsTab = 7;
+        int i = _tabPanels.IndexOf(7);
+        if (i >= 0) Host?.FocusOn(_tabs[i]);
+    }
+
+    void Load()
+    {
+        var game = Vm.Details;
+        if (game == null || game == _shown) return;
+        _shown = game;
+        BuildTabs();
+        ShowTab();
+        Emulation.Visibility = game.IsEmulated ? Visibility.Visible : Visibility.Collapsed;
+        SupportList.ItemsSource = new[]
+        {
+            new FeatureRow("HD haptics", game.Pad == PadSupport.DualSenseFull ? Games.Support.Yes : Games.Support.No),
+            new FeatureRow("Adaptive triggers", game.Pad == PadSupport.DualSenseFull ? Games.Support.Yes : Games.Support.No),
+            new FeatureRow("Light bar", game.HasNativeDualSense ? Games.Support.Yes : Games.Support.Unknown),
+            new FeatureRow("PlayStation prompts", game.Pad >= PadSupport.PlayStation ? Games.Support.Yes : Games.Support.Modded, game.Pad >= PadSupport.PlayStation ? null : "Mod available"),
+            new FeatureRow("Gyro", Games.Support.No),
+            new FeatureRow("Xbox controllers", Games.Support.Yes),
+        };
+        Facts.Children.Clear();
+        void Fact(string label, string value)
+        {
+            if (string.IsNullOrEmpty(value)) return;
+            var g = new Grid { Margin = new Thickness(0, 10, 0, 10) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            var l = new TextBlock { Text = label, Style = (Style)FindResource("HBodyDim") };
+            var v = new TextBlock { Text = value, Style = (Style)FindResource("HBody") };
+            Grid.SetColumn(v, 1);
+            g.Children.Add(l);
+            g.Children.Add(v);
+            Facts.Children.Add(g);
+        }
+        Fact("Developer", game.Developer);
+        Fact("Publisher", game.Publisher);
+        Fact("Released", game.Year > 0 ? game.Year.ToString() : "");
+        Fact("Platform", game.IsEmulated ? $"{game.Platform}, played with {game.Emulator}" : game.Port ?? "PC");
+        Fact("Store", game.Store);
+        Fact("Engine", game.Engine);
+        Fact("Graphics API", game.Api);
+        Fact("Identity", game.SteamAppId is int id ? $"Steam {id} · PCGamingWiki matched" : game.IsEmulated ? "Matched by disc serial and hash" : "Added manually · confirmed by you");
+        Media.ItemsSource = null;
+        if (game.SteamAppId is int appId) _ = LoadMediaAsync(game, appId);
+    }
+
+    async Task LoadMediaAsync(HubGame game, int appId)
+    {
+        var urls = await GameArt.SteamScreenshotsAsync(appId);
+        var images = new List<BitmapSource>();
+        foreach (var url in urls.Take(8))
+        {
+            if (await HubArt.UrlAsync(url, ArtKind.Screenshot) is { } img) images.Add(img);
+            if (_shown != game) return;
+        }
+        Media.ItemsSource = images;
+    }
+
+    public override void Entered()
+    {
+        _shown = null;
+        Load();
+        Scroll.ScrollToVerticalOffset(0);
+    }
+
+    public override bool SubTab(int direction)
+    {
+        int count = _tabs.Count;
+        int position = (Math.Max(0, _tabPanels.IndexOf(Vm.DetailsTab)) + direction + count) % count;
+        Vm.DetailsTab = _tabPanels[position];
+        Host?.FocusOn(_tabs[position]);
+        return true;
+    }
+
+    public override bool Command(Nav nav, FrameworkElement? current)
+    {
+        if (nav == Nav.Menu && Vm.Details is { } g)
+        {
+            Host?.ShowGameMenu(g);
+            return true;
+        }
+        return false;
+    }
+
+    public override IEnumerable<HubPrompt> Prompts(FrameworkElement? current)
+    {
+        yield return new HubPrompt(Nav.Accept, "Select");
+        yield return new HubPrompt(Nav.PageUp, "Sections", Nav.PageDown);
+        yield return new HubPrompt(Nav.Menu, "Options");
+        yield return new HubPrompt(Nav.Back, "Back");
+    }
+
+    void OnStore(object sender, RoutedEventArgs e) => ShowStore();
+
+    void OnBuy(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: HubOffer offer }) Host?.ShowToast($"Preview: opens {offer.Store} through GG.deals at {offer.PriceText}");
+    }
+
+    void OnMore(object sender, RoutedEventArgs e)
+    {
+        if (Vm.Details is { } g) Host?.ShowGameMenu(g);
+    }
+
+    void OnManageDownload(object sender, RoutedEventArgs e) => ZerkSense5.Games.SteamUi.OpenDownloads();
+
+    void OnInject(object sender, RoutedEventArgs e)
+    {
+        if (Vm.Details is { } game) Host?.ShowInjectMenu(game);
+    }
+
+    void OnProfileRow(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string key }) Host?.OpenControllerFeature(key);
+    }
+}

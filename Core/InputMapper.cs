@@ -25,6 +25,7 @@ enum BindingAction
     Nothing,
     PressButton,
     TogglePerfOverlay,
+    OpenHub,
 }
 
 sealed class ButtonBinding
@@ -68,6 +69,7 @@ sealed class ButtonBinding
         BindingAction.Nothing => "Disable the button",
         BindingAction.PressButton => Target is { } t ? $"Press {Pad.Name(t)}" : "Pick a button",
         BindingAction.TogglePerfOverlay => "Show or hide the performance overlay",
+        BindingAction.OpenHub => "Open Couch Mode",
         _ => "",
     };
 
@@ -250,6 +252,7 @@ sealed class InputMapper : IController
     public event Action<byte[], int>? InputReport;
     public event Action? Changed;
     public event Action? PerfOverlayToggled;
+    public event Action? HubRequested;
 
     public bool TouchpadMouseOn => _cfg.Now.TouchpadMouse ^ _touchToggled;
 
@@ -404,6 +407,9 @@ sealed class InputMapper : IController
                 break;
             case BindingAction.TogglePerfOverlay when down:
                 PerfOverlayToggled?.Invoke();
+                break;
+            case BindingAction.OpenHub when down:
+                HubRequested?.Invoke();
                 break;
         }
     }

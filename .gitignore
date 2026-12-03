@@ -1,4 +1,5 @@
 bin/
+native/overlay/out/
 obj/
 .vs/
 *.user

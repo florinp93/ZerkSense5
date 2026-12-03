@@ -17,6 +17,7 @@ sealed class TrayIcon : IDisposable
     bool _wasConnected;
 
     public event Action? OpenRequested;
+    public event Action? HubRequested;
     public event Action? ExitRequested;
 
     public TrayIcon(BridgeService service)
@@ -24,6 +25,7 @@ sealed class TrayIcon : IDisposable
         _service = service;
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open Zerk Sense 5", null, (_, _) => OpenRequested?.Invoke());
+        menu.Items.Add("Open Couch Mode", null, (_, _) => HubRequested?.Invoke());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitRequested?.Invoke());
         _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };

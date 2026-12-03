@@ -6,7 +6,7 @@ namespace ZerkSense5;
 
 sealed class Config
 {
-    static readonly JsonSerializerOptions Json = new()
+    public static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -64,6 +64,8 @@ sealed class Config
     public int OverlaySeconds { get; set; } = 8;
     public bool DetectFullscreenApps { get; set; } = true;
     public bool ShowPerfOverlay { get; set; }
+    public bool InGameOverlay { get; set; } = true;
+    public bool RecordPerformance { get; set; } = true;
     public List<string> PerfMetrics { get; set; } = [.. Performance.PerfMetric.StandardSet];
     public int PerfPosition { get; set; }
     public int PerfLayout { get; set; }
@@ -74,12 +76,19 @@ sealed class Config
     public HashSet<string> IgnoredGames { get; set; } = new();
     public List<string> GameFolders { get; set; } = new();
     public bool ShowInstalledGames { get; set; } = true;
+    public bool ShowOwnedGames { get; set; } = true;
     public int GamesView { get; set; }
     public int LibraryArt { get; set; }
     public int LibraryTileSize { get; set; } = 100;
     public string SteamGridDbKey { get; set; } = "";
 
     public bool StartMinimized { get; set; }
+    public bool StartInCouchMode { get; set; }
+    public bool CouchOnController { get; set; }
+    public string CouchDisplay { get; set; } = "";
+    public bool CouchAdaptiveAccent { get; set; } = true;
+    public bool CouchReducedMotion { get; set; }
+    public bool CouchSounds { get; set; } = true;
     public bool SkipSetupPrompt { get; set; }
     public bool AutoCheckUpdates { get; set; } = true;
     public bool? IncludePrereleases { get; set; }
@@ -108,17 +117,20 @@ sealed class Config
         return cfg;
     }
 
+    public event Action? Saved;
+
     public void Save()
     {
-        if (_path == null) return;
-        try
-        {
-            File.WriteAllText(_path, JsonSerializer.Serialize(this, Json));
-        }
-        catch (IOException e)
-        {
-            Log.Warn($"Could not save settings: {e.Message}");
-        }
+        if (_path != null)
+            try
+            {
+                File.WriteAllText(_path, JsonSerializer.Serialize(this, Json));
+            }
+            catch (IOException e)
+            {
+                Log.Warn($"Could not save settings: {e.Message}");
+            }
+        Saved?.Invoke();
     }
 
     void Validate()

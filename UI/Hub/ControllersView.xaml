@@ -1,0 +1,600 @@
+<hub:HubScreenView x:Class="ZerkSense5.UI.Hub.ControllersView" x:ClassModifier="internal"
+                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                   xmlns:hub="clr-namespace:ZerkSense5.UI.Hub"
+                   xmlns:ui="clr-namespace:ZerkSense5.UI">
+    <hub:HubScreenView.Resources>
+        <Style x:Key="Card" TargetType="Border" BasedOn="{StaticResource HPanel}">
+            <Setter Property="Padding" Value="8,20,8,12" />
+            <Setter Property="Margin" Value="0,0,0,24" />
+        </Style>
+        <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource HOverline}">
+            <Setter Property="Margin" Value="24,0,0,8" />
+            <Setter Property="FontSize" Value="16" />
+        </Style>
+        <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource HBodyDim}">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="LineHeight" Value="27" />
+            <Setter Property="Margin" Value="24,8,24,8" />
+        </Style>
+        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource HButton}">
+            <Setter Property="MinHeight" Value="48" />
+            <Setter Property="Padding" Value="22,0" />
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+        </Style>
+        <DataTemplate x:Key="TriggerEditor">
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <Grid Margin="24,0,24,6">
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource HH2}" />
+                        <TextBlock Text="{Binding Summary}" Style="{StaticResource HCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <hub:HubToggle Label="Add an effect to this trigger" IsOn="{Binding Custom}" />
+                    <StackPanel Visibility="{Binding Custom, Converter={StaticResource Show}}">
+                        <ItemsControl ItemsSource="{Binding Bars}" Height="60" Margin="24,12,24,4" VerticalAlignment="Bottom">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Height="{Binding}" CornerRadius="2" Background="{DynamicResource HAccent}" Margin="2,0" VerticalAlignment="Bottom">
+                                        <Border.LayoutTransform>
+                                            <ScaleTransform ScaleY="4" />
+                                        </Border.LayoutTransform>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid Margin="24,0,24,8">
+                            <TextBlock Text="released" Style="{StaticResource HCaption}" />
+                            <TextBlock Text="fully pulled" Style="{StaticResource HCaption}" HorizontalAlignment="Right" />
+                        </Grid>
+                        <StackPanel Visibility="{Binding ShowParams, Converter={StaticResource Show}}">
+                            <hub:HubChoice Label="Effect" Choices="Resistance|Slope|Weapon|Bow|Vibration" Values="1|2|3|4|5" Selected="{Binding Type}" />
+                            <hub:HubSlider Label="Start" Minimum="0" Maximum="9" Step="1" Value="{Binding Start}" />
+                            <hub:HubSlider Label="End" Minimum="1" Maximum="9" Step="1" Value="{Binding End}" Visibility="{Binding ShowEnd, Converter={StaticResource Show}}" />
+                            <hub:HubSlider Label="Strength" Minimum="1" Maximum="8" Step="1" Value="{Binding Strength}" />
+                            <hub:HubSlider Label="{Binding EndStrengthLabel}" Minimum="1" Maximum="8" Step="1" Value="{Binding EndStrength}" Visibility="{Binding ShowEndStrength, Converter={StaticResource Show}}" />
+                            <hub:HubSlider Label="Frequency" Minimum="5" Maximum="150" Step="5" Value="{Binding Frequency}" ValueText="{Binding Frequency, StringFormat={}{0} Hz}"
+                                           Visibility="{Binding ShowFrequency, Converter={StaticResource Show}}" />
+                        </StackPanel>
+                        <Button Style="{StaticResource SmallButton}" Content="Feel it on the controller" HorizontalAlignment="Left" Margin="24,12,0,8" Command="{Binding Try}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </hub:HubScreenView.Resources>
+
+    <ScrollViewer x:Name="Scroll" Style="{StaticResource HScroll}" DataContext="{Binding Desktop}">
+        <StackPanel Margin="64,28,64,48">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,24" hub:HubFocus.Group="pads"
+                    Visibility="{Binding DataContext.Pads.Both, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Show}}">
+            <Button Style="{StaticResource HChip}" Margin="0,0,12,0" Command="{Binding DataContext.PickDualSense, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Tag="{Binding DataContext.Pads.ShowDualSense, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource On}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource HIcons}" FontSize="18" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Text="{Binding ControllerName}" />
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource HChip}" Command="{Binding DataContext.PickXbox, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Tag="{Binding DataContext.Pads.ShowXbox, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource On}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource HIcons}" FontSize="18" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Text="{Binding DataContext.Pads.XboxName, RelativeSource={RelativeSource AncestorType=Window}}" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+        <Grid x:Name="XboxPanel" DataContext="{Binding DataContext.Pads, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding ShowXbox, Converter={StaticResource Show}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.05*" />
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Controllers" Style="{StaticResource HH1}" />
+                <Border Style="{StaticResource HPanel}" Margin="0,24,0,0" Padding="32">
+                    <StackPanel>
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="{Binding XboxName}" Style="{StaticResource HH2}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Ellipse Width="10" Height="10" Fill="{StaticResource HSuccess}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding XboxConnection}" Style="{StaticResource HBodyDim}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Text="{Binding XboxPower}" Style="{StaticResource HH2}" FontWeight="Normal" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                        </Grid>
+                        <hub:XboxPadView Pads="{Binding}" Height="330" Margin="0,24,0,16" />
+                        <TextBlock Text="Press any button or move a stick to see it here." Style="{StaticResource HBodyDim}" FontSize="19" />
+                        <WrapPanel Margin="0,16,0,0">
+                            <Border Style="{StaticResource Tag}"><TextBlock Text="{Binding XboxSlotText}" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" /></Border>
+                            <Border Style="{StaticResource Tag}"><TextBlock Text="{Binding XboxId}" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" /></Border>
+                            <Border Style="{StaticResource Tag}"><TextBlock Text="XInput" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" /></Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="0,70,0,0">
+                <TextBlock Text="This controller" Style="{StaticResource HH2}" Margin="24,20,0,0" />
+                <TextBlock Text="Browses and launches games here, and games get it as it is." Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,6,24,16" />
+                <hub:HubToggle Label="Use it to navigate Zerk Sense 5" IsOn="True" />
+                <hub:HubChoice Label="Button symbols" Choices="Match the controller|Xbox|PlayStation" />
+                <hub:HubChoice Label="Quick menu" Choices="View + Menu|Hold Guide" />
+                <hub:HubLink Label="Test vibration" Value="Short rumble on both motors" ShowChevron="False"
+                             Command="{Binding DataContext.RumbleXbox, RelativeSource={RelativeSource AncestorType=Window}}" />
+                <TextBlock Text="DualSense features" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="Haptics, adaptive triggers, lightbar, gyro aiming, touchpad, button remapping and the speaker are set up for a DualSense. Connect one over Bluetooth to use them."
+                           Style="{StaticResource Note}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+        <Grid Visibility="{Binding DataContext.Pads.ShowDualSense, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Show}}">
+            <Grid x:Name="Home" Visibility="{Binding FeatureOpen, Converter={StaticResource Hide}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.05*" />
+                    <ColumnDefinition Width="48" />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Controllers" Style="{StaticResource HH1}" />
+                    <Border Style="{StaticResource HPanel}" Margin="0,24,0,0" Padding="32">
+                        <StackPanel>
+                            <Grid>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ControllerName}" Style="{StaticResource HH2}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Ellipse Width="10" Height="10" Fill="{Binding StatusBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding StatusTitle}" Style="{StaticResource HBodyDim}" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                    <ui:BatteryGauge Percent="{Binding BatteryPercent}" Charging="{Binding IsCharging}" Connected="{Binding IsConnected}" Width="44" Height="22" Margin="0,0,12,0" />
+                                    <TextBlock Text="{Binding BatteryText}" Style="{StaticResource HH2}" FontWeight="Normal" />
+                                </StackPanel>
+                            </Grid>
+                            <ui:ControllerView Input="{Binding LiveInput}" Lightbar="{Binding LightbarBrush}" Connected="{Binding IsConnected}" MicMuted="{Binding MicMuted}"
+                                               Height="330" Margin="0,24,0,16" />
+                            <TextBlock Text="{Binding StatusDetail}" Style="{StaticResource HBodyDim}" FontSize="19" />
+                            <WrapPanel Margin="0,16,0,0">
+                                <Border Style="{StaticResource Tag}"><TextBlock Text="{Binding PowerText}" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" /></Border>
+                                <Border Style="{StaticResource Tag}"><TextBlock Text="{Binding ModeText}" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" /></Border>
+                                <Border Style="{StaticResource Tag}"><TextBlock Text="{Binding RateText, StringFormat='Bluetooth link: {0}'}" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" /></Border>
+                                <Border Style="{StaticResource Tag}"><TextBlock Text="Firmware 0x0630 · Bluetooth" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" /></Border>
+                            </WrapPanel>
+                            <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowUsbipMissing, Converter={StaticResource Show}}">
+                                <TextBlock Text="usbip-win2 is missing, so games can't see a wired controller." Style="{StaticResource HBody}" Foreground="{StaticResource HWarning}" />
+                                <Button Style="{StaticResource SmallButton}" Content="Fix" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding OpenSetup}" />
+                            </StackPanel>
+                            <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowHidHideMissing, Converter={StaticResource Show}}">
+                                <TextBlock Text="Install HidHide so games don't see the controller twice." Style="{StaticResource HBody}" Foreground="{StaticResource HWarning}" />
+                                <Button Style="{StaticResource SmallButton}" Content="Install" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding OpenSetup}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource HPanel}" Margin="0,24,0,0" Padding="8,20,8,12"
+                            Visibility="{Binding DataContext.Pads.Xbox, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Show}}">
+                        <StackPanel>
+                            <TextBlock Text="Other controllers" Style="{StaticResource CardTitle}" />
+                            <hub:HubLink Label="{Binding DataContext.Pads.XboxName, RelativeSource={RelativeSource AncestorType=Window}}" Value="{Binding DataContext.Pads.XboxPower, RelativeSource={RelativeSource AncestorType=Window}}" Command="{Binding DataContext.PickXbox, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <TextBlock Text="Advanced features such as haptics, triggers and gyro are for the DualSense. Other controllers can browse and launch games."
+                                       Style="{StaticResource Note}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Margin="0,70,0,0">
+                    <hub:HubChoice Label="Settings for" Choices="{Binding RunningGameName, StringFormat='{}{0}|Default'}" Selected="{Binding ScopeIndex}"
+                                   Visibility="{Binding ShowScopeSwitch, Converter={StaticResource Show}}" />
+                    <TextBlock Text="{Binding ProfileHeading}" Style="{StaticResource HH2}" Margin="24,20,0,0" />
+                    <TextBlock Text="{Binding ProfileSubheading}" Style="{StaticResource Note}" TextWrapping="Wrap" Margin="24,6,24,16" />
+                    <ItemsControl ItemsSource="{Binding ProfileRows}" hub:HubFocus.Group="profile">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <hub:HubLink Label="{Binding Name}" Value="{Binding Value}" Marked="{Binding Changed}" Tag="{Binding Key}" Click="OnRow" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="Tools" Style="{StaticResource SectionTitle}" />
+                    <hub:HubLink Label="Input test" Value="Buttons, sticks, triggers, touchpad and motion" Click="OnInputTest" />
+                    <hub:HubLink Label="Per-game profiles" Value="Open a game from the library" Click="OnProfiles" />
+                </StackPanel>
+            </Grid>
+
+            <Grid x:Name="Feature" Visibility="{Binding FeatureOpen, Converter={StaticResource Show}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                </Grid.RowDefinitions>
+                <Grid Margin="0,0,0,28">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding FeatureTitle}" Style="{StaticResource HH1}" />
+                            <Border Background="{StaticResource HGlass}" CornerRadius="16" Padding="16,6" Margin="20,0,0,4" VerticalAlignment="Bottom">
+                                <TextBlock Text="{Binding FeatureScope}" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding LightingGameNote}" Style="{StaticResource HBodyDim}" Margin="0,10,0,0"
+                                   Visibility="{Binding HasLightingGameNote, Converter={StaticResource Show}}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding FeatureChanged, Converter={StaticResource Show}}">
+                            <TextBlock Text="Changed for this game" Style="{StaticResource HBodyDim}" FontSize="19" VerticalAlignment="Center" Margin="0,0,16,0" />
+                            <Button Style="{StaticResource HButton}" Content="Use Default" Command="{Binding UseDefault}" Margin="0,0,12,0" />
+                        </StackPanel>
+                        <Button Style="{StaticResource HButton}" Content="Edit Default instead" Command="{Binding EditDefaultFeature}"
+                                Visibility="{Binding ShowEditDefaultLink, Converter={StaticResource Show}}" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Grid.Row="1" Visibility="{Binding IsMode, Converter={StaticResource Show}}" MaxWidth="1100" HorizontalAlignment="Left" Width="1100">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <hub:HubChoice Label="What this game sees" Choices="Auto|DualSense|DualShock 4|Xbox controller" Values="0|1|3|2" Selected="{Binding ProfileMode}" />
+                            <TextBlock Text="{Binding SelectedVerdict}" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                            <hub:HubToggle Label="Let Auto switch controller type" Hint="Applies to every game set to Auto" IsOn="{Binding AutoXboxMode}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <Grid Grid.Row="1" Visibility="{Binding IsTriggers, Converter={StaticResource Show}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.5*" />
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowGameOptions, Converter={StaticResource Show}}">
+                            <StackPanel>
+                                <hub:HubChoice Label="Trigger effects in this game" Choices="Default|Game's own|Custom" Selected="{Binding TriggerLab.ProfileTriggerMode}" />
+                                <hub:HubToggle Label="Own trigger strength" IsOn="{Binding OverrideTriggers}" />
+                                <hub:HubSlider Label="Strength" Minimum="0" Maximum="10" Step="1" Value="{Binding ProfileTriggers}" ValueText="{Binding ProfileTriggersText}"
+                                               Visibility="{Binding OverrideTriggers, Converter={StaticResource Show}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Show}}">
+                            <StackPanel>
+                                <hub:HubSlider Label="Trigger strength" Minimum="0" Maximum="10" Step="1" Value="{Binding TriggerReduce}" ValueText="{Binding TriggerReduceText}" />
+                                <hub:HubChoice Label="Rumble on the triggers" Choices="Off|Both|R2 only" Selected="{Binding TriggerLab.Kick}" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Visibility="{Binding TriggerEditorsVisible, Converter={StaticResource Show}}">
+                            <ContentControl Content="{Binding TriggerLab.Left}" ContentTemplate="{StaticResource TriggerEditor}" Focusable="False" />
+                            <ContentControl Content="{Binding TriggerLab.Right}" ContentTemplate="{StaticResource TriggerEditor}" Focusable="False" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Visibility="{Binding TriggerEditorsVisible, Converter={StaticResource Show}}">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Capture from a game" Style="{StaticResource CardTitle}" />
+                                <TextBlock Text="{Binding TriggerLab.CapturedText}" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                                <WrapPanel Margin="24,8,0,0" Visibility="{Binding TriggerLab.HasCaptured, Converter={StaticResource Show}}">
+                                    <Button Style="{StaticResource SmallButton}" Content="Use on L2" Command="{Binding TriggerLab.UseCapturedLeft}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Use on R2" Command="{Binding TriggerLab.UseCapturedRight}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Effect library" Style="{StaticResource CardTitle}" />
+                                <TextBlock Text="Save an effect from L2 or R2 to keep it here." Style="{StaticResource Note}"
+                                           Visibility="{Binding TriggerLab.HasLibrary, Converter={StaticResource Hide}}" />
+                                <ItemsControl ItemsSource="{Binding TriggerLab.Library}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="24,10,16,10">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource HBody}" />
+                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource HCaption}" Margin="0,4,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <Button Style="{StaticResource SmallButton}" Content="L2" Margin="0,0,8,0" Padding="16,0"
+                                                            Command="{Binding DataContext.TriggerLab.UseLeft, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource SmallButton}" Content="R2" Margin="0,0,8,0" Padding="16,0"
+                                                            Command="{Binding DataContext.TriggerLab.UseRight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                                    <Button Style="{StaticResource HIconButton}" Content="&#xE74D;" Height="48" Width="48"
+                                                            Command="{Binding DataContext.TriggerLab.Delete, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <WrapPanel Margin="24,12,0,0">
+                                    <Button Style="{StaticResource SmallButton}" Content="Save L2 effect" Command="{Binding TriggerLab.SaveLeft}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Save R2 effect" Command="{Binding TriggerLab.SaveRight}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1" Visibility="{Binding IsHaptics, Converter={StaticResource Show}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowGameOptions, Converter={StaticResource Show}}">
+                            <StackPanel>
+                                <hub:HubToggle Label="Own haptics strength" IsOn="{Binding OverrideHaptics}" />
+                                <hub:HubSlider Label="Strength" Minimum="1" Maximum="2" Step="0.05" Value="{Binding ProfileHaptics}" ValueText="{Binding ProfileHapticsText}"
+                                               Visibility="{Binding OverrideHaptics, Converter={StaticResource Show}}" />
+                                <hub:HubChoice Label="Haptics from game audio" Choices="Default|On|Off" Selected="{Binding ProfileAudioHaptics}" />
+                                <hub:HubToggle Label="Own rumble and audio haptics tuning" IsOn="{Binding OwnHapticsTuning}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Show}}">
+                            <StackPanel>
+                                <hub:HubSlider Label="Strength" Minimum="1" Maximum="2" Step="0.05" Value="{Binding HapticsGain}" ValueText="{Binding HapticsGainText}" />
+                                <hub:HubChoice Label="Haptics from game audio" Choices="Off|When the game has none|Always" Selected="{Binding AudioHapticsMode}" />
+                                <TextBlock Text="{Binding AudioHapticsStatus}" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                                <Grid Margin="24,4,24,12" Height="6">
+                                    <Border CornerRadius="3" Background="{StaticResource HGlass}" />
+                                    <Border CornerRadius="3" Background="{DynamicResource HAccent}" HorizontalAlignment="Left" Width="{Binding AudioLevel}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowHapticsTuning, Converter={StaticResource Show}}">
+                            <StackPanel>
+                                <TextBlock Text="Games that only rumble" Style="{StaticResource CardTitle}" />
+                                <hub:HubChoice Label="Style" Choices="HD haptics|Classic rumble" Selected="{Binding RumbleStyle}" />
+                                <hub:HubSlider Label="Strength" Minimum="0" Maximum="200" Step="5" Value="{Binding RumbleStrength}" ValueText="{Binding RumbleStrengthText}" />
+                                <Button Style="{StaticResource SmallButton}" Content="Test" HorizontalAlignment="Left" Margin="24,8,0,8" Command="{Binding TestRumble}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="{Binding ShowHapticsTuning, Converter={StaticResource Show}}">
+                        <StackPanel>
+                            <TextBlock Text="Tune audio haptics" Style="{StaticResource CardTitle}" />
+                            <hub:HubSlider Label="Intensity" Minimum="0" Maximum="300" Step="5" Value="{Binding AudioHapticsIntensity}" ValueText="{Binding AudioHapticsIntensityText}" />
+                            <hub:HubSlider Label="Bass cut-off" Minimum="30" Maximum="250" Step="5" Value="{Binding AudioHapticsCutoff}" ValueText="{Binding AudioHapticsCutoffText}" />
+                            <hub:HubSlider Label="Noise gate" Minimum="0" Maximum="30" Step="1" Value="{Binding AudioHapticsGate}" ValueText="{Binding AudioHapticsGateText}" />
+                            <hub:HubSlider Label="Smoothness" Minimum="20" Maximum="400" Step="10" Value="{Binding AudioHapticsSmoothness}" ValueText="{Binding AudioHapticsSmoothnessText}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Grid Grid.Row="1" Visibility="{Binding IsLightbar, Converter={StaticResource Show}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowGameOptions, Converter={StaticResource Show}}">
+                            <StackPanel>
+                                <hub:HubToggle Label="Own colour for this game" IsOn="{Binding OverrideLightbar}" />
+                                <StackPanel Visibility="{Binding OverrideLightbar, Converter={StaticResource Show}}" Margin="24,8,24,12">
+                                    <Border Height="44" CornerRadius="8" Background="{Binding ProfileLightbarBrush}" Margin="0,0,0,16" />
+                                    <ItemsControl x:Name="ProfileSwatches" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Show}}">
+                            <StackPanel>
+                                <hub:HubChoice Label="Effect" Choices="Static|Breathing|Rainbow|Battery|Audio" Selected="{Binding LightingMode}" />
+                                <TextBlock Text="{Binding LightingHint}" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                                <hub:HubSlider Label="Speed" Minimum="1" Maximum="10" Step="1" Value="{Binding LightingSpeed}"
+                                               Visibility="{Binding ShowLightingSpeed, Converter={StaticResource Show}}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Show}}">
+                        <StackPanel>
+                            <Grid Margin="24,0,24,16">
+                                <Border Height="56" CornerRadius="8" Background="{Binding LightbarBrush}" />
+                                <TextBlock Text="{Binding LightbarHex}" Style="{StaticResource HBody}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                            <ItemsControl x:Name="Swatches" Margin="24,0,24,12" />
+                            <hub:HubSlider Label="Red" Minimum="0" Maximum="255" Step="1" Value="{Binding LedR}" />
+                            <hub:HubSlider Label="Green" Minimum="0" Maximum="255" Step="1" Value="{Binding LedG}" />
+                            <hub:HubSlider Label="Blue" Minimum="0" Maximum="255" Step="1" Value="{Binding LedB}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <StackPanel Grid.Row="1" Visibility="{Binding IsGyro, Converter={StaticResource Show}}" Width="1100" HorizontalAlignment="Left">
+                    <Border Style="{StaticResource Card}" Visibility="{Binding ShowGyroState, Converter={StaticResource Show}}" Padding="32,18">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding GyroState}" Style="{StaticResource HBody}" />
+                            <Border Background="{DynamicResource HAccent}" CornerRadius="12" Padding="12,3" Margin="16,0,0,0" Visibility="{Binding GyroEngaged, Converter={StaticResource Show}}">
+                                <TextBlock Text="Aiming" Style="{StaticResource HCaption}" Foreground="{StaticResource HBg}" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding ShowGameOptions, Converter={StaticResource Show}}">
+                        <StackPanel>
+                            <hub:HubChoice Label="Gyro in this game" Choices="Default|Off|Mouse|Right stick" Selected="{Binding ProfileGyroMode}" />
+                            <hub:HubToggle Label="Own sensitivity" IsOn="{Binding OverrideGyroSensitivity}" />
+                            <hub:HubSlider Label="Sensitivity" Minimum="1" Maximum="50" Step="1" Value="{Binding ProfileGyroSensitivity}" ValueText="{Binding ProfileGyroSensitivityText}"
+                                           Visibility="{Binding OverrideGyroSensitivity, Converter={StaticResource Show}}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Show}}">
+                        <StackPanel>
+                            <hub:HubChoice Label="Aim with" Choices="Off|Mouse|Right stick" Selected="{Binding GyroModeIndex}" />
+                            <StackPanel Visibility="{Binding GyroOn, Converter={StaticResource Show}}">
+                                <hub:HubChoice Label="When it aims" Choices="Always|Hold to aim|Hold to pause|Toggle" Selected="{Binding GyroActivationIndex}" />
+                                <hub:HubChoice Label="Button" Choices="L2|L1|R1|L3|R3" Selected="{Binding GyroButtonIndex}" Visibility="{Binding GyroNeedsButton, Converter={StaticResource Show}}" />
+                                <hub:HubSlider Label="Sensitivity" Hint="{Binding GyroSensitivityHint}" Minimum="1" Maximum="50" Step="1" Value="{Binding GyroSensitivity}" ValueText="{Binding GyroSensitivityText}" />
+                                <hub:HubChoice Label="Left and right" Choices="Turn|Tilt|Both" Selected="{Binding GyroAxisIndex}" />
+                                <hub:HubToggle Label="Invert up and down" IsOn="{Binding GyroInvertY}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Visibility="{Binding IsTouchpad, Converter={StaticResource Show}}" Width="1100" HorizontalAlignment="Left">
+                    <Border Style="{StaticResource Card}" Visibility="{Binding ShowGameOptions, Converter={StaticResource Show}}">
+                        <hub:HubChoice Label="Touchpad as mouse in this game" Hint="{Binding TouchpadMouseState}" Choices="Default|Mouse|Game gets it" Selected="{Binding ProfileTouchpadMouse}" />
+                    </Border>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding ShowDefaultOptions, Converter={StaticResource Show}}">
+                        <StackPanel>
+                            <hub:HubToggle Label="Use the touchpad as a mouse" Hint="{Binding TouchpadMouseState}" IsOn="{Binding TouchpadMouse}" />
+                            <hub:HubSlider Label="Pointer speed" Minimum="1" Maximum="10" Step="1" Value="{Binding TouchpadSpeed}" />
+                            <hub:HubToggle Label="Tap to click" IsOn="{Binding TouchpadTapToClick}" />
+                            <hub:HubToggle Label="Right half clicks right" IsOn="{Binding TouchpadRightClickZone}" />
+                            <Button Style="{StaticResource SmallButton}" Content="Add L3 + R3 shortcut" HorizontalAlignment="Left" Margin="24,12,0,8" Command="{Binding AddTouchpadShortcut}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <Grid Grid.Row="1" Visibility="{Binding IsButtons, Converter={StaticResource Show}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition Width="1.15*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowGameOptions, Converter={StaticResource Show}}">
+                            <hub:HubChoice Label="Bindings in this game" Choices="Default|Own|None" Selected="{Binding ProfileBindings}" />
+                        </Border>
+                        <Border Style="{StaticResource Card}" Visibility="{Binding ShowBindingsEditor, Converter={StaticResource Show}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding BindingsTitle}" Style="{StaticResource CardTitle}" />
+                                <TextBlock Text="No bindings yet." Style="{StaticResource Note}" Visibility="{Binding NoBindings, Converter={StaticResource Show}}" />
+                                <ItemsControl ItemsSource="{Binding BindingRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Button Style="{StaticResource HRow}" Margin="0,0,64,0"
+                                                        Command="{Binding DataContext.EditBinding, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}">
+                                                    <StackPanel>
+                                                        <TextBlock FontSize="21">
+                                                            <Run Text="{Binding Buttons, Mode=OneWay}" />
+                                                            <Run Text="  →  " Foreground="{StaticResource HDim}" />
+                                                            <Run Text="{Binding Action, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource HCaption}" Margin="0,4,0,0" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource HIconButton}" Content="&#xE74D;" HorizontalAlignment="Right" VerticalAlignment="Center" Height="52"
+                                                        Command="{Binding DataContext.DeleteBinding, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <WrapPanel Margin="24,16,0,4">
+                                    <Button Style="{StaticResource SmallButton}" Content="Add binding" Command="{Binding AddBinding}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="PS → key" Command="{Binding AddPsToKey}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="L3 + R3 → touchpad mouse" Command="{Binding AddTouchpadToggle}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Swap Circle and Square" Command="{Binding AddSwapCircleSquare}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Swap Cross and Circle" Command="{Binding AddSwapCrossCircle}" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Turn-off combo" Command="{Binding AddTurnOff}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="{Binding ShowBindingsEditor, Converter={StaticResource Show}}">
+                        <Grid>
+                            <TextBlock Text="Pick a binding to edit, or add one." Style="{StaticResource Note}" Visibility="{Binding IsEditingBinding, Converter={StaticResource Hide}}" />
+                            <StackPanel Visibility="{Binding IsEditingBinding, Converter={StaticResource Show}}">
+                                <TextBlock Text="{Binding EditTitle}" Style="{StaticResource HH2}" Margin="24,0,0,12" />
+                                <hub:HubLink Label="When these are held" Value="{Binding EditButtonsText}" ShowChevron="False" />
+                                <Button Style="{StaticResource SmallButton}" Content="{Binding RecordText}" HorizontalAlignment="Left" Margin="24,4,0,8" Command="{Binding RecordButtons}" />
+                                <ItemsControl ItemsSource="{Binding EditButtons}" Margin="24,0,16,8">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource HChip}" Content="{Binding Name}" Margin="0,0,10,10" Tag="{Binding IsChecked, Converter={StaticResource On}}" Click="OnChip" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Do this" Style="{StaticResource SectionTitle}" />
+                                <ItemsControl ItemsSource="{Binding ActionChoices}" Margin="24,0,16,8">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource HChip}" Content="{Binding Label}" Margin="0,0,10,10" Click="OnAction">
+                                                <Button.Tag>
+                                                    <MultiBinding Converter="{StaticResource SameOn}">
+                                                        <Binding />
+                                                        <Binding Path="DataContext.EditAction" RelativeSource="{RelativeSource AncestorType=ScrollViewer}" />
+                                                    </MultiBinding>
+                                                </Button.Tag>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Visibility="{Binding EditIsButton, Converter={StaticResource Show}}">
+                                    <TextBlock Text="Press this button instead" Style="{StaticResource SectionTitle}" />
+                                    <ItemsControl ItemsSource="{Binding TargetChoices}" Margin="24,0,16,8">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource HChip}" Content="{Binding Label}" Margin="0,0,10,10" Click="OnTarget">
+                                                    <Button.Tag>
+                                                        <MultiBinding Converter="{StaticResource SameOn}">
+                                                            <Binding />
+                                                            <Binding Path="DataContext.EditTarget" RelativeSource="{RelativeSource AncestorType=ScrollViewer}" />
+                                                        </MultiBinding>
+                                                    </Button.Tag>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <hub:HubLink Label="Key" Value="{Binding EditKeyText}" Click="OnCaptureKey" Visibility="{Binding EditIsKey, Converter={StaticResource Show}}" />
+                                <TextBlock Text="{Binding EditHint}" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                                <hub:HubToggle Label="Game still sees the buttons" IsOn="{Binding EditPassThrough}" Visibility="{Binding EditShowsPassThrough, Converter={StaticResource Show}}" />
+                                <StackPanel Orientation="Horizontal" Margin="24,16,0,8">
+                                    <Button Style="{StaticResource HPrimaryButton}" Content="Save" Command="{Binding SaveBinding}" IsEnabled="{Binding CanSaveBinding}" />
+                                    <Button Style="{StaticResource HButton}" Content="Cancel" Margin="12,0,0,0" Command="{Binding CancelEdit}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <Grid Grid.Row="1" Visibility="{Binding IsAudio, Converter={StaticResource Show}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="32" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Speaker and microphone settings are the same in every game." Style="{StaticResource HBodyDim}" Margin="0,0,0,16"
+                                   Visibility="{Binding EditingGame, Converter={StaticResource Show}}" />
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <hub:HubChoice Label="Sound plays on" Choices="Auto|Speaker|Headphones|Haptics only" Selected="{Binding SpeakerSelect}" />
+                                <hub:HubChoice Label="Microphone" Choices="Auto|Built-in|Headset|Off" Selected="{Binding MicSelect}" />
+                                <hub:HubSlider Label="Speaker boost" Minimum="0" Maximum="7" Step="1" Value="{Binding SpeakerGain}" ValueText="{Binding SpeakerGainText}" />
+                                <hub:HubToggle Label="Lock volume" IsOn="{Binding LockVolume}" />
+                                <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap">
+                                    <Run Text="{Binding HeadsetText, Mode=OneWay}" />
+                                    <Run Text=" · " />
+                                    <Run Text="{Binding MicMutedText, Mode=OneWay}" />
+                                    <LineBreak />
+                                    <Run Text="{Binding StreamsText, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Text="Bluetooth streaming" Style="{StaticResource CardTitle}" />
+                            <hub:HubChoice Label="Packets" Choices="Double|Single" Selected="{Binding PacketMode}" />
+                            <hub:HubSlider Label="Buffer" Minimum="16" Maximum="128" Step="1" Value="{Binding AudioBufferLength}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</hub:HubScreenView>

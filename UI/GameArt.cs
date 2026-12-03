@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ZerkSense5.Games;
 
 namespace ZerkSense5.UI;
 
@@ -36,9 +37,6 @@ static class GameArt
         return Cache.GetOrAdd("icon:" + exe, _ => Task.Run(() => LoadIcon(exe)));
     }
 
-    public static Task<ImageSource?> CoverAsync(int? steamAppId, string? pcgwUrl) =>
-        Cache.GetOrAdd($"cover:{steamAppId}:{pcgwUrl}", _ => LoadBestCoverAsync(steamAppId, pcgwUrl));
-
     public static Task<ImageSource?> UrlAsync(string url) => Cache.GetOrAdd("url:" + url, _ => LoadCoverAsync(url));
 
     static readonly ConcurrentDictionary<int, Task<IReadOnlyList<string>>> Screenshots = new();
@@ -64,36 +62,56 @@ static class GameArt
         }
     }
 
-    public static Task<ImageSource?> SteamWideAsync(int steamAppId) => Cache.GetOrAdd($"wide:{steamAppId}", _ => LoadSteamWideAsync(steamAppId));
+    [DllImport("user32.dll")] static extern uint GetDpiForSystem();
 
-    static async Task<ImageSource?> LoadSteamWideAsync(int id)
+    public static double Scale { get; } = Math.Max(1, GetDpiForSystem() / 96.0);
+
+    public static Task<ImageSource?> ArtAsync(ArtworkEngine engine, ArtResult? art, int width) =>
+        art == null ? Task.FromResult<ImageSource?>(null) : Cache.GetOrAdd($"art:{art.File}:{width}", _ => Task.Run(() => Thumb(art.File, engine.ThumbPath(art.File, width), width)));
+
+    public static void DropArt(int width)
     {
-        if (await LoadCoverAsync($"https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/capsule_616x353.jpg") is { } capsule) return capsule;
-        if (SteamLibraryFile(id, "header.jpg") is { } local && FromFile(local) is { } header) return header;
-        return await LoadCoverAsync($"https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/header.jpg");
+        string suffix = ":" + width;
+        foreach (var key in Cache.Keys.Where(k => k.StartsWith("art:", StringComparison.Ordinal) && k.EndsWith(suffix, StringComparison.Ordinal)))
+            Cache.TryRemove(key, out _);
     }
 
-    static string? SteamLibraryFile(int appId, string name)
+    static ImageSource? Thumb(string file, string thumb, int width)
     {
-        string? steam = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
-        if (steam == null) return null;
-        var cache = Path.Combine(steam.Replace('/', '\\'), "appcache", "librarycache");
-        foreach (var candidate in new[] { Path.Combine(cache, appId.ToString(), name), Path.Combine(cache, $"{appId}_{name}") })
-            if (File.Exists(candidate)) return candidate;
-        return null;
-    }
-
-    static async Task<ImageSource?> LoadBestCoverAsync(int? steamAppId, string? pcgwUrl)
-    {
-        if (steamAppId is int id)
+        bool png = thumb.EndsWith(".png", StringComparison.Ordinal);
+        try
         {
-            if (SteamLibraryCover(id) is { } local && FromFile(local) is { } image) return image;
-            if (await LoadCoverAsync($"https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_600x900.jpg") is { } cdn) return cdn;
+            if (File.Exists(thumb) && File.GetLastWriteTimeUtc(thumb) >= File.GetLastWriteTimeUtc(file) && FromFile(thumb) is { } cached) return cached;
+            var bytes = File.ReadAllBytes(file);
+            int sourceWidth;
+            using (var probe = new MemoryStream(bytes))
+                sourceWidth = BitmapDecoder.Create(probe, BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0].PixelWidth;
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            if (sourceWidth > width * 5 / 4) image.DecodePixelWidth = width;
+            image.StreamSource = new MemoryStream(bytes);
+            image.EndInit();
+            image.Freeze();
+            if (sourceWidth > width * 5 / 4) SaveThumb(image, thumb, png);
+            return image;
         }
-        return string.IsNullOrEmpty(pcgwUrl) ? null : await LoadCoverAsync(pcgwUrl);
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException or COMException)
+        {
+            return null;
+        }
     }
 
-    static string? SteamLibraryCover(int appId) => SteamLibraryFile(appId, "library_600x900.jpg");
+    static void SaveThumb(BitmapSource image, string thumb, bool png)
+    {
+        BitmapEncoder encoder = png ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 88 };
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        Directory.CreateDirectory(Path.GetDirectoryName(thumb)!);
+        string temp = thumb + ".tmp";
+        using (var stream = File.Create(temp)) encoder.Save(stream);
+        File.Move(temp, thumb, true);
+    }
 
     static ImageSource? LoadIcon(string exe)
     {

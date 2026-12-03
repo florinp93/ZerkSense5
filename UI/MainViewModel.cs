@@ -39,6 +39,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         });
         OpenUrl = new Relay(p => Process.Start(new ProcessStartInfo((string)p!) { UseShellExecute = true }));
         OpenSetup = new Relay(_ => SetupRequested?.Invoke());
+        OpenHub = new Relay(_ => HubRequested?.Invoke());
         SetColor = new Relay(p =>
         {
             var c = (Color)ColorConverter.ConvertFromString((string)p!);
@@ -56,10 +57,17 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         InitUpdates();
         InitControls();
         InitPerf(perf);
+        InitSteam();
         Refresh();
     }
 
     void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    public void ReloadSettings()
+    {
+        _saveTimer.Stop();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+    }
 
     void Saved([CallerMemberName] string? name = null)
     {
@@ -313,6 +321,42 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         set { _cfg.StartMinimized = value; Saved(); }
     }
 
+    public bool CouchOnController
+    {
+        get => _cfg.CouchOnController;
+        set { _cfg.CouchOnController = value; Saved(); }
+    }
+
+    public string CouchDisplay
+    {
+        get => _cfg.CouchDisplay;
+        set { _cfg.CouchDisplay = value ?? ""; Saved(); }
+    }
+
+    public bool CouchAdaptiveAccent
+    {
+        get => _cfg.CouchAdaptiveAccent;
+        set { _cfg.CouchAdaptiveAccent = value; Saved(); }
+    }
+
+    public bool CouchReducedMotion
+    {
+        get => _cfg.CouchReducedMotion;
+        set { _cfg.CouchReducedMotion = value; Saved(); }
+    }
+
+    public bool CouchSounds
+    {
+        get => _cfg.CouchSounds;
+        set { _cfg.CouchSounds = value; Saved(); }
+    }
+
+    public bool StartInCouchMode
+    {
+        get => _cfg.StartInCouchMode;
+        set { _cfg.StartInCouchMode = value; Saved(); }
+    }
+
     public bool LowBatteryAlert
     {
         get => _cfg.LowBatteryAlert;
@@ -334,6 +378,8 @@ sealed partial class MainViewModel : INotifyPropertyChanged
     public ICommand OpenUrl { get; }
     public ICommand OpenSetup { get; }
     public event Action? SetupRequested;
+    public ICommand OpenHub { get; }
+    public event Action? HubRequested;
     public ICommand SetColor { get; }
     public ICommand BrowseUsbip { get; }
 }

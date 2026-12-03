@@ -29,6 +29,23 @@ partial class MainViewModel
     });
     ICommand? _openFolderOf;
 
+    public ICommand ManageDownloads => _manageDownloads ??= new Relay(_ => SteamUi.OpenDownloads());
+    ICommand? _manageDownloads;
+
+    public string UninstallText => _selected == null ? "" : SteamUi.UninstallLabel(_selected.Key);
+
+    public ICommand UninstallSelected => _uninstallSelected ??= new Relay(_ =>
+    {
+        if (_selected != null) SteamUi.Uninstall(_selected.Key);
+    });
+    ICommand? _uninstallSelected;
+
+    public ICommand UninstallOf => _uninstallOf ??= new Relay(p =>
+    {
+        if (p is GameListItem item) SteamUi.Uninstall(item.Key);
+    });
+    ICommand? _uninstallOf;
+
     public ICommand RemoveFromLibrary => _removeFromLibrary ??= new Relay(p =>
     {
         if (p is not GameListItem item) return;
@@ -64,8 +81,14 @@ partial class MainViewModel
 
     public bool SelectedRunning => _selected != null && _games.Current?.Game.Key == _selected.Key;
     public bool SelectedStarting => _selected != null && _starting == _selected.Key && !SelectedRunning;
-    public bool CanPlay => _selected != null && !SelectedRunning && !SelectedStarting;
-    public string PlayText => SelectedRunning ? "Playing" : SelectedStarting ? "Starting…" : "Play";
+    public bool SelectedInstalled => _selected?.Installed != false;
+    StoreDownload? SelectedDownload => _selected == null ? null : Steam.Downloads.FirstOrDefault(d => d.Key == _selected.Key);
+    public bool SelectedDownloading => SelectedDownload != null;
+    public double SelectedDownloadProgress => SelectedDownload?.Progress ?? 0;
+    public string SelectedDownloadText => SelectedDownload?.Line ?? "";
+    public bool CanPlay => _selected != null && !SelectedRunning && !SelectedStarting && !(SelectedDownloading && !SelectedInstalled);
+    public string PlayText => SelectedRunning ? "Playing" : SelectedStarting ? "Starting…" : !SelectedInstalled ? SelectedDownloading ? "Installing…" : "Install" : "Play";
+    public string PlayGlyph => SelectedInstalled ? "" : "";
 
     public string LaunchError
     {
@@ -80,9 +103,16 @@ partial class MainViewModel
 
     public bool HasLaunchError => _launchError.Length > 0;
 
+    public void PlayKey(string key) => PlayGame(GameList.FirstOrDefault(i => i.Key == key));
+
     void PlayGame(GameListItem? item)
     {
         if (item == null || _games.Current?.Game.Key == item.Key || _starting == item.Key) return;
+        if (!item.Installed)
+        {
+            InstallGame(item);
+            return;
+        }
         var library = _games.Library.FirstOrDefault(g => g.Key == item.Key);
         string? error = GameLauncher.Launch(item.Key, item.Name, library, ExeOf(item));
         LaunchError = error ?? "";
@@ -115,6 +145,8 @@ partial class MainViewModel
             _starting = null;
             _startingTimer?.Stop();
         }
-        foreach (var p in new[] { nameof(SelectedRunning), nameof(SelectedStarting), nameof(CanPlay), nameof(PlayText) }) Notify(p);
+        foreach (var p in new[] { nameof(SelectedRunning), nameof(SelectedStarting), nameof(SelectedInstalled), nameof(SelectedDownloading), nameof(SelectedDownloadProgress),
+                     nameof(SelectedDownloadText), nameof(CanPlay), nameof(PlayText), nameof(PlayGlyph) })
+            Notify(p);
     }
 }

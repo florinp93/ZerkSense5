@@ -104,31 +104,54 @@ sealed class PerfMonitor : IDisposable
         }
     }
 
-    public void Start()
+    readonly HashSet<object> _users = new();
+
+    public Action<FramePresent>? FrameSink { get; set; }
+
+    public void Use(object owner, bool on)
+    {
+        lock (_users)
+        {
+            if (on) _users.Add(owner);
+            else _users.Remove(owner);
+            if (_users.Count > 0) StartTracker();
+            else StopTracker();
+        }
+    }
+
+    public void Start() => Use(this, true);
+
+    public void Stop()
+    {
+        Use(this, false);
+        TargetProcess = 0;
+    }
+
+    void StartTracker()
     {
         if (_tracker != null) return;
         _tracker = FrameTracker.Start(SessionName, OnPresent, out var error);
         if (_tracker != null)
         {
             _failed = false;
-            Log.Info("Performance overlay is measuring frames");
+            Log.Info("Measuring frames");
         }
         else if (!_failed)
         {
             _failed = true;
-            Log.Warn($"The performance overlay can't measure frames: {error}");
+            Log.Warn($"Frames can't be measured: {error}");
         }
     }
 
-    public void Stop()
+    void StopTracker()
     {
         _tracker?.Dispose();
         _tracker = null;
-        TargetProcess = 0;
     }
 
     void OnPresent(FramePresent p)
     {
+        FrameSink?.Invoke(p);
         if (p.ProcessId != _target) return;
         lock (_lock)
         {
@@ -225,7 +248,8 @@ sealed class PerfMonitor : IDisposable
 
     public void Dispose()
     {
-        Stop();
+        lock (_users) _users.Clear();
+        StopTracker();
         _gpu.Dispose();
     }
 }

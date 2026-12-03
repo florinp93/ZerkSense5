@@ -192,6 +192,17 @@ sealed class BridgeService : IDisposable
 
     void Raise() => Changed?.Invoke();
 
+    public void Mirror(ControllerStatus? controller, BridgeState state, ControllerMode mode, bool usbip, bool hidHide, bool hidden)
+    {
+        Controller = controller;
+        State = state;
+        ActiveMode = mode;
+        UsbipInstalled = usbip;
+        HidHideInstalled = hidHide;
+        ControllerHidden = hidden;
+        Raise();
+    }
+
     public void ResetGameControl(bool keepNative = false)
     {
         bool had = GameHaptics || GameLightbar || GameTriggers;

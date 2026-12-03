@@ -22,6 +22,9 @@ sealed record GraphicsApi(string Short, string Name)
         _ => VulkanOrOpenGl,
     };
 
+    public bool PresentsWithDxgi => this == Dx11 || this == Dx12 || this == Dx10 || this == Dxgi;
+    public bool PresentsWithVulkan => this == Vulkan || this == VulkanOrOpenGl || Name.Contains(" on Vulkan", StringComparison.Ordinal);
+
     public GraphicsApi On(GraphicsApi target, string layer) => new($"{Short} on {ShortTarget(target)}", $"{Name} on {target.Name} ({layer})");
 
     static string ShortTarget(GraphicsApi t) => t == Vulkan ? "VK" : t.Short;
@@ -57,8 +60,17 @@ static class GraphicsApiDetector
     static readonly HashSet<string> Interesting = new(StringComparer.OrdinalIgnoreCase)
     {
         "d3d12core.dll", "d3d12.dll", "d3d11.dll", "d3d10.dll", "d3d10_1.dll", "d3d9.dll", "d3d8.dll", "ddraw.dll", "dxgi.dll",
-        "vulkan-1.dll", "opengl32.dll", "amdvlk64.dll", "amdvlk32.dll", "igvk64.dll", "igvk32.dll", "atio6axx.dll", "atioglxx.dll",
+        "vulkan-1.dll", "opengl32.dll", "amdvlk64.dll", "amdvlk32.dll", "igvk64.dll", "igvk32.dll", "atio6axx.dll", "atioglxx.dll", "nvoglv64.dll", "nvoglv32.dll",
     };
+
+    public static GraphicsApi Detect(int pid)
+    {
+        var modules = Modules(pid);
+        if (modules == null) return GraphicsApi.VulkanOrOpenGl;
+        var runtime = modules.ContainsKey("dxgi.dll") || modules.ContainsKey("d3d11.dll") || modules.ContainsKey("d3d12core.dll") ? PresentRuntime.Dxgi
+            : modules.ContainsKey("d3d9.dll") || modules.ContainsKey("d3d8.dll") ? PresentRuntime.D3D9 : PresentRuntime.Other;
+        return Detect(pid, runtime);
+    }
 
     public static GraphicsApi Detect(int pid, PresentRuntime runtime)
     {
@@ -76,7 +88,9 @@ static class GraphicsApiDetector
         else if (runtime == PresentRuntime.Dxgi)
         {
             bool direct3D = Has("d3d12core.dll") || Has("d3d11.dll") || Has("d3d10.dll") || Has("d3d10_1.dll");
-            if (!direct3D && Has("vulkan-1.dll")) target = GraphicsApi.Vulkan;
+            bool vulkanDriver = Has("vulkan-1.dll") && (Has("nvoglv64.dll") || Has("nvoglv32.dll") || Has("amdvlk64.dll") || Has("amdvlk32.dll") || Has("igvk64.dll") || Has("igvk32.dll"));
+            if (vulkanDriver) target = GraphicsApi.Vulkan;
+            else if (!direct3D && Has("vulkan-1.dll")) target = GraphicsApi.Vulkan;
             else if (!direct3D && Has("opengl32.dll")) target = GraphicsApi.OpenGl;
             else if (Has("d3d12core.dll")) target = GraphicsApi.Dx12;
             else if (Has("d3d10.dll") || Has("d3d10_1.dll")) target = GraphicsApi.Dx10;

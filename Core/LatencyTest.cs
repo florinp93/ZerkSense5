@@ -26,7 +26,7 @@ static class LatencyTest
 
     static readonly double TickUs = 1_000_000.0 / Stopwatch.Frequency;
 
-    public static int Run(Config cfg, int seconds, bool xbox)
+    public static int Run(Config cfg, int seconds, bool xbox, string? load = null)
     {
         if (Mutex.TryOpenExisting(@"Local\ZerkSense5", out var running))
         {
@@ -184,6 +184,7 @@ static class LatencyTest
         var text = new StringBuilder();
         text.AppendLine($"Zerk Sense 5 {Updater.Current} latency test, {DateTime.Now:yyyy-MM-dd HH:mm}");
         text.AppendLine($"Mode: {(xbox ? "Xbox 360" : "DualSense")} · measured at: {source} · {seconds} s");
+        if (load != null) text.AppendLine($"Load: {load}");
         text.AppendLine();
         text.AppendLine("Added latency (Bluetooth report in -> same input out of the virtual controller), microseconds");
         text.AppendLine(Row("", "count", "median", "p95", "p99", "max"));
@@ -204,7 +205,7 @@ static class LatencyTest
 
         Console.WriteLine();
         Console.Write(text);
-        string file = Path.Combine(AppContext.BaseDirectory, $"latency-{(xbox ? "xbox360" : "dualsense")}-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+        string file = Path.Combine(AppContext.BaseDirectory, $"latency-{(xbox ? "xbox360" : "dualsense")}{(load != null ? "-load" : "")}-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
         try
         {
             File.WriteAllText(file, text.ToString());

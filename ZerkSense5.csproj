@@ -29,7 +29,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="native\overlay\out\ZerkOverlay64.dll" Link="ZerkOverlay64.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="native\overlay\out\ZerkVkLayer64.dll" Link="ZerkVkLayer64.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="native\overlay\out\ZerkVkLayer64.json" Link="ZerkVkLayer64.json" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Concentus" Version="2.2.2" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
   </ItemGroup>
 
 </Project>

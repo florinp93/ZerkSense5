@@ -28,6 +28,7 @@ partial class MainViewModel
             _feature = null;
             _gameOpen = false;
             if (value == 0) FollowRunningGame();
+            if (value is 1 or 3) LoadPerformance();
             NotifyShell();
             SyncPerfPreview();
         }
@@ -340,7 +341,7 @@ partial class MainViewModel
         Notify(nameof(ProfileBindings));
         foreach (var p in new[]
                  {
-                     nameof(PageIndex), nameof(OnController), nameof(OnGames), nameof(OnSettings), nameof(EditingDefault), nameof(EditingGame),
+                     nameof(PageIndex), nameof(OnController), nameof(OnGames), nameof(OnSettings), nameof(OnPerformance), nameof(EditingDefault), nameof(EditingGame),
                      nameof(ScopeIndex), nameof(RunningGameSelected), nameof(ShowScopeSwitch), nameof(RunningGameName), nameof(ProfileHeading),
                      nameof(ProfileSubheading), nameof(GameOpen), nameof(ShowLibrary), nameof(ShowGamePage), nameof(ShowControllerHome),
                      nameof(Feature), nameof(FeatureOpen), nameof(IsMode), nameof(IsTriggers), nameof(IsHaptics), nameof(IsLightbar), nameof(IsGyro),

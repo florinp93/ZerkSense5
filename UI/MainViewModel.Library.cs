@@ -86,6 +86,7 @@ partial class MainViewModel
             _cfg.LibraryTileSize = size;
             Saved();
             NotifyTiles();
+            GrowArt();
         }
     }
 

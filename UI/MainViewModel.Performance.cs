@@ -135,6 +135,26 @@ partial class MainViewModel
         foreach (var p in new[] { nameof(PerfPreset), nameof(PerfScaleText), nameof(PerfBackgroundText), nameof(PerfPreviewHorizontal), nameof(PerfPreviewVertical) }) Notify(p);
     }
 
+    public bool RecordPerformance
+    {
+        get => _cfg.RecordPerformance;
+        set
+        {
+            _cfg.RecordPerformance = value;
+            Saved();
+        }
+    }
+
+    public bool InGameOverlay
+    {
+        get => _cfg.InGameOverlay;
+        set
+        {
+            _cfg.InGameOverlay = value;
+            PerfSettingsChanged(nameof(InGameOverlay));
+        }
+    }
+
     public bool ShowPerfOverlay
     {
         get => _cfg.ShowPerfOverlay;
