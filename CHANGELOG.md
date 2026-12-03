@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0-beta.1] - 2026-12-03
+
+### Added
+- Couch Mode: a full-screen way to use Zerk Sense 5 from the couch with the controller. Home shows your last game, Continue playing and rows such as Full DualSense support and Recently added. Library has covers, 16:9 art, a list and a by-platform view, with filters, sorting and search. Each game has a page with Overview, Performance, Recommended settings, Controller, Information, Media and Launch options. Controllers, Performance and My PC have their own screens, and Settings covers the same options as the desktop window.
+- Open Couch Mode from the button in the window, the tray menu, or by pressing Create + Options (View + Menu on an Xbox controller). Settings, General can open it instead of the window every time Zerk Sense 5 starts.
+- Couch Mode navigation: the D-pad or left stick moves, L1 and R1 switch screens, L2 and R2 switch sections, Options opens a game's menu and the PS button opens the quick menu. Navigation sounds can be turned off in Settings.
+- Search in Couch Mode: with a controller, an on-screen keyboard opens; typing on a physical keyboard goes straight into the search box. Ctrl+F jumps to search.
+- A start screen covers the TV while a game launches, until the game's window appears.
+- Downloads in Couch Mode: the top bar shows active Steam downloads and opens a list of them. Pause, resume or cancel opens Steam's downloads page.
+- Uninstall: in both the window and Couch Mode, Uninstall opens Steam's uninstall for Steam games and Windows' Installed apps for the rest.
+- Couch Mode game menu: play, favorite, collections, change cover or 16:9 art, open the install folder, uninstall and remove from library.
+- In-game overlay: in DirectX 11, DirectX 12 and Vulkan games that are single player without anti-cheat, the performance overlay is drawn inside the game, so it also shows in exclusive fullscreen. Games with anti-cheat keep the window overlay. Each game can be set to Auto, On or Off on its page. Vulkan games get it from their next launch, through a layer that is only enabled for that game.
+- Performance history: with Record performance while playing on, each game session is saved on this PC when the game closes. It keeps the average, median, 1% and 0.1% lows, a frame time graph, GPU and CPU use, video and system memory, resolution, graphics API, driver and game version. Loading and menus at the start are left out.
+- Performance page in the window: every recorded session and a summary of this PC. A game's page shows its recent sessions.
+- Favorites in the window: add or remove from a game's page or the right-click menu. The library can show All, Installed or Favorites.
+- Steam account: sign in by scanning a QR code with the Steam app on your phone (Settings, Game library, or Couch Mode settings). No password is typed into Zerk Sense 5. The sign-in is stored encrypted for your Windows user, and your owned games are updated every 6 hours or when you press Update.
+- Games you own on Steam but haven't installed show in the library with an Install button, and in Couch Mode under the Not installed filter. Settings can hide them.
+- Install picks one of the drives Steam can install to (Steam's Settings, Storage), with the free space on each, then Steam downloads the game in the background. Steam's own window doesn't open, and it works with a controller in Couch Mode.
+- Steam downloads show their stage, percent, speed and size on the game's tile and page, in a Downloads list on the Library page and a Downloads row on the Couch Mode home screen, with a summary in the top bar.
+- Library data, art choices, play history and performance sessions are kept in a local database with a daily backup. A damaged database is set aside and the newest backup is restored.
+
+### Changed
+- The window can be resized and maximized. The layout fills the space, shrinks to fit small windows and grows a little on large screens.
+
+### Fixed
+- Couch Mode: a resting mouse no longer takes the highlight when the screen scrolls under it.
+- Couch Mode: left and right now move along the row of games instead of jumping to another row or the top bar.
+- Couch Mode: after switching screens with L1 or R1, the old screen's tab no longer stays highlighted.
+
 ## [0.11.0-alpha.2] - 2026-12-01
 
 ### Added
