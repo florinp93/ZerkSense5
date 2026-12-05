@@ -47,6 +47,7 @@ A full-screen interface made for the TV and the controller. Open it from the win
 The window is built for mouse and keyboard; Couch Mode for the controller. Both show the same library and settings, and everything you can do in one you can do in the other.
 
 - **Every store and folder:** installed games from Steam, Epic, GOG, Ubisoft Connect, Xbox, EA and Battle.net, every game in your game folders (any `Games` folder on a drive is picked up automatically), emulated games, and any .exe you add.
+- **Emulators:** RetroArch, DuckStation, PCSX2, RPCS3, PPSSPP, Dolphin, Cemu and Xenia are found on their own. Their game lists, Xenia Manager's library and your ROM folders become games that start full screen in the right emulator, with playtime and performance tracked per game.
 - **Your whole Steam library:** sign in with a QR code from the Steam phone app to see every game you own, installed or not. Install picks a Steam drive and Steam downloads it in the background without opening its window.
 - **Launching:** launcher games start through their launcher, the rest from their .exe, always as your normal Windows user. The window gets out of the way while you play and comes back when the game closes.
 - **Art:** covers and 16:9 art from Steam or SteamGridDB, or an image of your own.
@@ -183,6 +184,7 @@ These run without the GUI. Use `dotnet ZerkSense5.dll` to skip the admin prompt.
 | `--sessions` | Lists the recorded performance sessions |
 | `--hardware` | Shows what Zerk Sense 5 reads about this PC |
 | `--inject-check` | Shows, for every game in the library, whether the overlay would be drawn inside it and why |
+| `--roms` | Lists the emulators found and every emulated game with the command it starts with |
 
 ## Settings and data
 
@@ -192,6 +194,7 @@ Settings and per-game profiles are saved to `config.json` next to the executable
 
 - Games with anti-cheat, multiplayer games and games set to Off get the overlay window, which doesn't appear over exclusive fullscreen.
 - A DualSense Edge is presented as a regular DualSense.
+- An emulated game started from the emulator's own menu is only recognised when the emulator's window title names the game. Games started from Zerk Sense 5 are recognised from the emulator's command line.
 - Once Steam has started a game on one drive, it keeps it there; picking another drive for it has no effect until it's uninstalled in Steam.
 - Steam doesn't share live download progress, so progress and speed are worked out from the download rate Steam logs about once a minute and can differ a little from Steam's own numbers. Pausing and cancelling downloads happen in Steam.
 - Audio quality depends on the Bluetooth adapter. If the speaker stutters, switch the packet mode to Single or raise the audio buffer.

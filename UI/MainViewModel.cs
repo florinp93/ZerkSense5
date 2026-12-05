@@ -54,6 +54,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         InitGames(showOverlay);
         InitEffects();
         InitLibrary();
+        InitEmulation();
         InitUpdates();
         InitControls();
         InitPerf(perf);

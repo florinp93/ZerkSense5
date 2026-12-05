@@ -5,7 +5,10 @@ namespace ZerkSense5.Games;
 
 sealed record GameCollection(long Id, string Name, IReadOnlySet<string> Keys);
 
-sealed record Playtime(double Hours, DateTime LastPlayed, int Sessions);
+sealed record Playtime(double Hours, DateTime LastPlayed, int Sessions)
+{
+    public static string Format(double hours) => hours <= 0 ? "" : hours < 1 ? $"{Math.Max(1, hours * 60):0} min" : $"{hours:0} h";
+}
 
 sealed class LibraryStore
 {

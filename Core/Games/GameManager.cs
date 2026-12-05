@@ -36,7 +36,7 @@ sealed class GameManager : IDisposable
             Log.Warn($"Game identity database could not be opened: {e.Message}");
         }
         Art = new ArtworkEngine(Identity?.Store, Path.Combine(dataDir, "art"),
-            SteamGridDb, ExistingProfile, key => Identity?.For(key)?.ReleaseId);
+            SteamGridDb, ExistingProfile, key => Emulators.IsRom(key) ? null : Identity?.For(key)?.ReleaseId) { Roms = key => Library.FirstOrDefault(g => g.Key == key)?.Rom };
         if (demoLibrary == null) Task.Run(() => Art.Trim(ArtworkEngine.DefaultCap));
         Metadata = new MetadataCache(Identity?.Store);
         Shelf = new LibraryStore(demoLibrary == null ? Identity?.Store : null);
@@ -66,7 +66,7 @@ sealed class GameManager : IDisposable
         {
             var profile = ProfileFor(game.Key, game.Name, game.Source);
             var cached = profile.PcgwPage == PcgwClient.NoPage ? null : Pcgw.Cached(game.Key);
-            Current = new GameSession(game, profile, cached, Verdict.For(cached), LookingUp: false, _cfg.AutoXboxMode);
+            Current = new GameSession(game, profile, cached, Verdict.For(game.Key, cached), LookingUp: false, _cfg.AutoXboxMode);
         }
         Changed?.Invoke();
     }
@@ -85,6 +85,19 @@ sealed class GameManager : IDisposable
     public SteamAccount Steam { get; }
 
     public void UseSharedStore() => Shelf = new LibraryStore(Identity?.Store);
+
+    public Dictionary<string, Playtime> Playtimes()
+    {
+        var result = Shelf.Playtimes();
+        foreach (var owned in Steam.Owned)
+        {
+            if (owned.Hours <= 0) continue;
+            result[owned.Key] = result.TryGetValue(owned.Key, out var own)
+                ? own with { Hours = Math.Max(own.Hours, owned.Hours), LastPlayed = own.LastPlayed > owned.LastPlayed ? own.LastPlayed : owned.LastPlayed }
+                : new Playtime(owned.Hours, owned.LastPlayed, 0);
+        }
+        return result;
+    }
 
     int _syncing;
     volatile bool _syncAgain;
@@ -198,10 +211,11 @@ sealed class GameManager : IDisposable
         if (!_demo) Shelf.Started(game.Key);
         _bridge.ResetGameControl();
         _bridge.Input.ResetToggle();
+        _cfg.Now.HideShortcut = Emulators.IsRom(game.Key);
         Apply(profile);
 
         var cached = profile.PcgwPage == PcgwClient.NoPage ? null : Pcgw.Cached(game.Key);
-        Current = new GameSession(game, profile, cached, Verdict.For(cached), LookingUp: true, _cfg.AutoXboxMode);
+        Current = new GameSession(game, profile, cached, Verdict.For(game.Key, cached), LookingUp: true, _cfg.AutoXboxMode);
         if (profile.Mode != ControllerMode.Auto || cached != null) _bridge.SetMode(Current.EffectiveMode);
         UpdateAudioHaptics();
         Changed?.Invoke();
@@ -210,7 +224,7 @@ sealed class GameManager : IDisposable
         SyncIdentity();
         if (profile.PcgwPage == null) AdoptPcgwTitle(profile, info);
         if (Current?.Game.Key != game.Key) return;
-        Current = Current with { Pcgw = info, Verdict = Verdict.For(info), LookingUp = false };
+        Current = Current with { Pcgw = info, Verdict = Verdict.For(game.Key, info), LookingUp = false };
         Log.Info($"{game.Name}: {Current.Verdict.Summary}");
         if (info?.PromptMod != null) Log.Info($"{game.Name}: a PlayStation button prompt mod is listed on PCGamingWiki");
         _bridge.SetMode(Current.EffectiveMode);
@@ -228,6 +242,7 @@ sealed class GameManager : IDisposable
         _bridge.Dsx.Reset();
         _bridge.ResetGameControl();
         _bridge.Input.ResetToggle();
+        _cfg.Now.HideShortcut = false;
         Apply(null);
         _bridge.SetMode(ControllerMode.DualSense);
         UpdateAudioHaptics();
@@ -272,7 +287,7 @@ sealed class GameManager : IDisposable
         Changed?.Invoke();
         var info = await LookupAsync(s.Game.Key, s.Game.Name, s.Game.SteamAppId, refresh: true);
         if (Current?.Game.Key != s.Game.Key) return;
-        Current = Current with { Pcgw = info, Verdict = Verdict.For(info), LookingUp = false };
+        Current = Current with { Pcgw = info, Verdict = Verdict.For(s.Game.Key, info), LookingUp = false };
         _bridge.SetMode(Current.EffectiveMode);
         UpdateAudioHaptics();
         Changed?.Invoke();
@@ -293,7 +308,7 @@ sealed class GameManager : IDisposable
         SyncIdentity();
         if (Current?.Game.Key == key)
         {
-            Current = Current with { Pcgw = info, Verdict = Verdict.For(info), LookingUp = false };
+            Current = Current with { Pcgw = info, Verdict = Verdict.For(key, info), LookingUp = false };
             _bridge.SetMode(Current.EffectiveMode);
             UpdateAudioHaptics();
         }

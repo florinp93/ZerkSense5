@@ -33,7 +33,11 @@ partial class MainViewModel
             lock (_cfg.GameFolders) _cfg.GameFolders.RemoveAll(f => string.Equals(f, item.Path, StringComparison.OrdinalIgnoreCase));
             LibraryEdited();
         });
-        RescanGames = new Relay(_ => _games.RescanLibrary());
+        RescanGames = new Relay(_ =>
+        {
+            _games.RescanLibrary();
+            RefreshEmulation();
+        });
         UnhideGames = new Relay(_ =>
         {
             _games.UnhideAll();

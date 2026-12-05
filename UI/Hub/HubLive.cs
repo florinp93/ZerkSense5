@@ -85,7 +85,7 @@ sealed class HubLive
     {
         var library = LibraryFor(game);
         var pcgw = _games.Pcgw.Cached(game.Key);
-        return await Task.Run(() => InjectionSafety.Check(library?.InstallDir, pcgw));
+        return await Task.Run(() => InjectionSafety.Check(library?.InstallDir, pcgw, game.Key));
     }
 
     async void SetInject(HubGame game, bool? value)
@@ -110,7 +110,7 @@ sealed class HubLive
     {
         app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         var cfg = Config.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
-        var live = new HubLive(new HubClient(), cfg, GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders), windowed: true);
+        var live = new HubLive(new HubClient(), cfg, GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders, cfg.Emulators, cfg.RomFolders), windowed: true);
         live._games.Steam.MirrorOwned(live._games.Shelf.OwnedGames());
         app.MainWindow = live._window;
         live._window.Show();
@@ -134,6 +134,7 @@ sealed class HubLive
         live._desktop.CloseGame.Execute(null);
         await Shot("desktop-performance", () => live._desktop.PageIndex = 3, 4000);
         await Shot("desktop-controller", () => live._desktop.PageIndex = 0, 2500);
+        await Shot("desktop-settings-library", () => { live._desktop.PageIndex = 2; live._desktop.SettingsSection = 1; }, 3000);
         await Shot("desktop-settings", () => { live._desktop.PageIndex = 2; live._desktop.SettingsSection = 7; }, 3000);
         app.Shutdown();
     }
@@ -323,7 +324,7 @@ sealed class HubLive
     {
         _rebuilding = false;
         var shelf = _games.Shelf;
-        _vm.SetLibrary(_desktop.GameList.Select(Game).ToList(), shelf.Favorites(), shelf.Playtimes(), shelf.Collections());
+        _vm.SetLibrary(_desktop.GameList.Select(Game).ToList(), shelf.Favorites(), _games.Playtimes(), shelf.Collections());
     }
 
     HubGame Game(GameListItem item)
@@ -342,7 +343,11 @@ sealed class HubLive
             Installed = item.Installed,
             Owned = !item.Installed,
             Download = item.Download,
-            Store = library?.Source ?? (item.Installed ? "Added manually" : "Steam"),
+            Store = library?.Rom != null ? "Emulated" : library?.Source ?? (item.Installed ? "Added manually" : "Steam"),
+            Platform = library?.Rom != null ? library.Source : "PC",
+            Emulator = library?.Rom?.Emulator,
+            RomFile = library?.Rom?.File,
+            EmulatorExe = library?.Rom != null ? library.Exe : null,
             Year = MetadataCache.Year(pcgw?.Released) ?? 0,
             Genre = pcgw == null ? "" : string.Join(", ", pcgw.Genres.Take(2)),
             Developer = pcgw == null ? "" : string.Join(", ", pcgw.Developers.Take(2)),

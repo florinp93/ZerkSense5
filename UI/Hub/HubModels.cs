@@ -26,6 +26,8 @@ sealed class HubGame : Observable
     public string Platform { get; init; } = "PC";
     public string Store { get; init; } = "Steam";
     public string? Emulator { get; init; }
+    public string? RomFile { get; init; }
+    public string? EmulatorExe { get; init; }
     public int Year { get; init; }
     public string Genre { get; init; } = "";
     public string Developer { get; init; } = "";
@@ -142,7 +144,7 @@ sealed class HubGame : Observable
         : LastPlayed.Date == DateTime.Today.AddDays(-1) ? "Played yesterday"
         : $"Played {(DateTime.Today - LastPlayed.Date).Days} days ago";
 
-    public string HoursText => Hours <= 0 ? "" : Hours < 1 ? $"{Hours * 60:0} min" : $"{Hours:0} h played";
+    public string HoursText => Hours <= 0 ? "" : $"{Playtime.Format(Hours)} played";
 
     public static PadKind ActivePad { get; set; }
 

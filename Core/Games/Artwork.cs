@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
@@ -155,6 +156,12 @@ sealed class ArtworkEngine
         string? gog = StoreId(s.Key, "gog:");
         string? xbox = kind is ArtKind.Wide or ArtKind.Hero ? XboxSplash(s) : null;
 
+        if (Roms(s.Key) is { } rom)
+        {
+            await foreach (var art in RomChain(s, rom, kind)) yield return art;
+            yield break;
+        }
+
         switch (kind)
         {
             case ArtKind.Cover:
@@ -203,6 +210,43 @@ sealed class ArtworkEngine
                 }
                 if (epic?.GetValueOrDefault("DieselGameBoxLogo") is { } epicLogo) yield return ("epic", epicLogo);
                 if (gog != null && await GogAsync(gog, "logo") is { } gogLogo) yield return ("gog", gogLogo);
+                break;
+        }
+    }
+
+    public Func<string, RomGame?> Roms { get; set; } = _ => null;
+
+    async IAsyncEnumerable<(string Provider, string Url)> RomChain(ArtSubject s, RomGame rom, ArtKind kind)
+    {
+        string? system = Emulators.PlatformById(rom.Platform)?.Libretro;
+        string stem = Path.GetFileNameWithoutExtension(rom.File);
+        var names = new List<string>();
+        if (!stem.Equals("EBOOT", StringComparison.OrdinalIgnoreCase) && Path.GetExtension(rom.File) != ".rpx")
+        {
+            names.Add(stem);
+            names.Add(Regex.Replace(stem, @"\s*\((v[\d.]+|Rev [^)]*)\)", ""));
+        }
+        names.Add(s.Name);
+        string Libretro(string folder, string name) =>
+            $"https://raw.githubusercontent.com/libretro-thumbnails/{Uri.EscapeDataString(system!.Replace(' ', '_'))}/master/{folder}/{Uri.EscapeDataString(Regex.Replace(name, @"[&*/:`<>?\\|""]", "_"))}.png";
+        switch (kind)
+        {
+            case ArtKind.Cover:
+                if (rom.Cover != null && File.Exists(rom.Cover)) yield return ("emulator", new Uri(rom.Cover).AbsoluteUri);
+                if (system != null)
+                    foreach (var n in names.Distinct()) yield return ("libretro", Libretro("Named_Boxarts", n));
+                if (await GridAsync(s, wide: false) is { } gridCover) yield return ("steamgriddb", gridCover);
+                break;
+            case ArtKind.Wide:
+                if (await GridAsync(s, wide: true) is { } gridWide) yield return ("steamgriddb", gridWide);
+                if (rom.Background != null && File.Exists(rom.Background)) yield return ("emulator", new Uri(rom.Background).AbsoluteUri);
+                if (system != null)
+                    foreach (var n in names.Distinct()) yield return ("libretro", Libretro("Named_Snaps", n));
+                break;
+            case ArtKind.Hero:
+                if (rom.Background != null && File.Exists(rom.Background)) yield return ("emulator", new Uri(rom.Background).AbsoluteUri);
+                if (system != null)
+                    foreach (var n in names.Distinct()) yield return ("libretro", Libretro("Named_Snaps", n));
                 break;
         }
     }

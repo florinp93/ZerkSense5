@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace ZerkSense5;
 
@@ -90,7 +91,11 @@ static class Proc
 
     public static string? FindExe(string configured, string name, params string[] candidates)
     {
-        if (!string.IsNullOrWhiteSpace(configured)) return File.Exists(configured) ? configured : null;
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            if (File.Exists(configured)) return configured;
+            if (Directory.Exists(configured) && File.Exists(Path.Combine(configured, name))) return Path.Combine(configured, name);
+        }
         foreach (var c in candidates)
             if (File.Exists(c)) return c;
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
@@ -106,6 +111,28 @@ static class Proc
         }
         return null;
     }
+
+    public static string? InstallLocation(Func<string, bool> displayName)
+    {
+        try
+        {
+            foreach (var root in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+            {
+                using var uninstall = Registry.LocalMachine.OpenSubKey(root);
+                if (uninstall == null) continue;
+                foreach (var name in uninstall.GetSubKeyNames())
+                {
+                    using var key = uninstall.OpenSubKey(name);
+                    if (key?.GetValue("DisplayName") is not string display || !displayName(display)) continue;
+                    if ((key.GetValue("InstallLocation") ?? key.GetValue("Inno Setup: App Path")) is string { Length: > 0 } location) return location;
+                }
+            }
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException)
+        {
+        }
+        return null;
+    }
 }
 
 sealed class Usbip(string exe, int tcpPort)
@@ -115,8 +142,22 @@ sealed class Usbip(string exe, int tcpPort)
     public static Usbip? Locate(Config cfg)
     {
         var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var exe = Proc.FindExe(cfg.UsbipPath, "usbip.exe", Path.Combine(pf, "USBip", "usbip.exe"));
+        var exe = Proc.FindExe(cfg.UsbipPath, "usbip.exe", Path.Combine(pf, "USBip", "usbip.exe")) ?? Installed();
         return exe == null ? null : new Usbip(exe, cfg.UsbipPort);
+    }
+
+    static string? _installed;
+    static long _installedChecked = -60_000;
+
+    static string? Installed()
+    {
+        long now = Environment.TickCount64;
+        if (now - _installedChecked >= 30_000)
+        {
+            _installedChecked = now;
+            _installed = Proc.InstallLocation(name => name.StartsWith("USBip ", StringComparison.OrdinalIgnoreCase)) is { } dir ? Path.Combine(dir, "usbip.exe") : null;
+        }
+        return _installed is { } exe && File.Exists(exe) ? exe : null;
     }
 
     string Global => tcpPort == 3240 ? "" : $"--tcp-port {tcpPort} ";
@@ -157,23 +198,14 @@ sealed class HidHide(string cli)
     {
         try
         {
-            if (Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Nefarius Software Solutions e.U.\HidHide", "Path", null)
+            if (Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Nefarius Software Solutions e.U.\HidHide", "Path", null)
                 is string { Length: > 0 } path)
                 return path;
-
-            using var uninstall = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
-            if (uninstall == null) return null;
-            foreach (var name in uninstall.GetSubKeyNames())
-            {
-                using var key = uninstall.OpenSubKey(name);
-                if (key?.GetValue("DisplayName") is "HidHide" && key.GetValue("InstallLocation") is string { Length: > 0 } loc)
-                    return loc;
-            }
         }
         catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException)
         {
         }
-        return null;
+        return Proc.InstallLocation(name => name == "HidHide");
     }
 
     public void AllowSelf() => Proc.Run(cli, $"--app-reg \"{Environment.ProcessPath}\"");

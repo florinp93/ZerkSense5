@@ -114,6 +114,8 @@ partial class MainViewModel
             return;
         }
         var library = _games.Library.FirstOrDefault(g => g.Key == item.Key);
+        if (library is { Rom: not null, Exe: { } emulator } && _games.ExistingProfile(item.Key)?.InjectOverlay != false)
+            ZerkSense5.Performance.VulkanLayer.Set(item.Key, emulator, allowed: true, _cfg.InGameOverlay);
         string? error = GameLauncher.Launch(item.Key, item.Name, library, ExeOf(item));
         LaunchError = error ?? "";
         if (error != null)

@@ -98,7 +98,7 @@ sealed partial class GameView : HubScreenView
         Fact("Store", game.Store);
         Fact("Engine", game.Engine);
         Fact("Graphics API", game.Api);
-        Fact("Identity", game.SteamAppId is int id ? $"Steam {id} · PCGamingWiki matched" : game.IsEmulated ? "Matched by disc serial and hash" : "Added manually · confirmed by you");
+        Fact("Identity", game.SteamAppId is int id ? $"Steam {id} · PCGamingWiki matched" : game.IsEmulated ? "Read from the emulator's game list or a ROM folder" : "Added manually · confirmed by you");
         Media.ItemsSource = null;
         if (game.SteamAppId is int appId) _ = LoadMediaAsync(game, appId);
     }

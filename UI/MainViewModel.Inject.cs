@@ -18,7 +18,7 @@ sealed partial class MainViewModel
         NotifyInject();
         string? dir = _games.Library.FirstOrDefault(g => g.Key == item.Key)?.InstallDir ?? (item.Exe is { } exe ? Path.GetDirectoryName(exe) : null);
         var pcgw = _selectedPcgw;
-        var check = await Task.Run(() => InjectionSafety.Check(dir, pcgw));
+        var check = await Task.Run(() => InjectionSafety.Check(dir, pcgw, item.Key));
         if (_selected?.Key != item.Key) return;
         _selectedInject = check;
         NotifyInject();

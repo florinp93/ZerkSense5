@@ -75,6 +75,8 @@ sealed class Config
     public List<CustomGame> CustomGames { get; set; } = new();
     public HashSet<string> IgnoredGames { get; set; } = new();
     public List<string> GameFolders { get; set; } = new();
+    public List<string> Emulators { get; set; } = new();
+    public List<string> RomFolders { get; set; } = new();
     public bool ShowInstalledGames { get; set; } = true;
     public bool ShowOwnedGames { get; set; } = true;
     public int GamesView { get; set; }
@@ -184,6 +186,8 @@ sealed class Config
         CustomGames ??= new();
         IgnoredGames ??= new();
         GameFolders ??= new();
+        Emulators ??= new();
+        RomFolders ??= new();
         if (GamesView is < 0 or > 1) GamesView = 0;
         if (LibraryArt is < 0 or > 1) LibraryArt = 0;
         LibraryTileSize = Math.Clamp(LibraryTileSize, 60, 170);

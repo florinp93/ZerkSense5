@@ -47,7 +47,7 @@ static class Program
 
         var cfg = Config.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
 
-        if (args.Contains("--probe") || args.Contains("--selftest") || args.Contains("--games") || args.Contains("--capture") || args.Contains("--check-update") || args.Contains("--speaker-test") || args.Contains("--latency") || args.Contains("--perf") || args.Contains("--hub-gate") || args.Contains("--identity") || args.Contains("--art") || args.Contains("--metadata") || args.Contains("--hardware") || args.Contains("--inject-check") || args.Contains("--inject-test") || args.Contains("--vulkan-test") || args.Contains("--api") || args.Contains("--sessions") || args.Contains("--explorer-run"))
+        if (args.Contains("--probe") || args.Contains("--selftest") || args.Contains("--games") || args.Contains("--capture") || args.Contains("--check-update") || args.Contains("--speaker-test") || args.Contains("--latency") || args.Contains("--perf") || args.Contains("--hub-gate") || args.Contains("--identity") || args.Contains("--art") || args.Contains("--roms") || args.Contains("--metadata") || args.Contains("--hardware") || args.Contains("--inject-check") || args.Contains("--inject-test") || args.Contains("--vulkan-test") || args.Contains("--api") || args.Contains("--sessions") || args.Contains("--explorer-run"))
         {
             AttachConsole(-1);
             if (args.Contains("--identity")) return Diagnostics.Identity(cfg);
@@ -90,6 +90,7 @@ static class Program
                 if (injectArgs.Length == 0 || !int.TryParse(injectArgs[0], out int injectPid)) return 1;
                 return Diagnostics.InjectTest(injectPid, injectArgs.Length > 1 && int.TryParse(injectArgs[1], out int injectSeconds) ? injectSeconds : 8, menu: args.Contains("--menu"));
             }
+            if (args.Contains("--roms")) return Diagnostics.Roms(cfg);
             if (args.Contains("--art")) return Diagnostics.Art(cfg, args.Contains("--no-grid"));
             if (args.Contains("--hub-gate"))
             {

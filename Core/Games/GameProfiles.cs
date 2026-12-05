@@ -71,6 +71,16 @@ sealed class GameProfile
 
 sealed record Verdict(ControllerMode Recommended, string Summary, bool FromPcgw)
 {
+    public static Verdict For(string key, PcgwInfo? info) => Emulators.IsRom(key) ? Emulated(key) : For(info);
+
+    static Verdict Emulated(string key)
+    {
+        string platform = key.Split(':')[1];
+        return platform is "psx" or "ps2" or "ps3" or "psp"
+            ? new Verdict(ControllerMode.DualSense, "Emulated PlayStation game. The emulator reads the DualSense directly.", false)
+            : new Verdict(ControllerMode.Xbox360, "Emulated game. Using Xbox 360 mode, which every emulator supports.", false);
+    }
+
     public static Verdict For(PcgwInfo? info)
     {
         if (info == null)
@@ -111,7 +121,28 @@ sealed class ActiveSettings(Config cfg)
     public int TriggerReduce => Profile?.TriggerReduce ?? cfg.TriggerReduce;
     public byte[] LightbarColor => Profile?.LightbarColor ?? cfg.LightbarColor;
     public bool TouchpadMouse => Profile?.TouchpadMouse ?? cfg.TouchpadMouse;
-    public List<ButtonBinding> Bindings => Profile?.Bindings == false ? NoBindings : Profile?.OwnBindings ?? cfg.Bindings;
+    static readonly List<PadButton> Shortcut = [PadButton.Create, PadButton.Options];
+    List<ButtonBinding>? _shortcutBase, _shortcutBindings;
+    int _shortcutCount;
+
+    public bool HideShortcut { get; set; }
+
+    public List<ButtonBinding> Bindings
+    {
+        get
+        {
+            var bindings = Profile?.Bindings == false ? NoBindings : Profile?.OwnBindings ?? cfg.Bindings;
+            if (!HideShortcut) return bindings;
+            if (!ReferenceEquals(bindings, _shortcutBase) || bindings.Count != _shortcutCount || _shortcutBindings == null)
+            {
+                bool own = bindings.Any(b => b.Buttons.Count == 2 && b.Buttons.Contains(PadButton.Create) && b.Buttons.Contains(PadButton.Options));
+                _shortcutBindings = own ? bindings : [.. bindings, new ButtonBinding { Buttons = [.. Shortcut], Action = BindingAction.Nothing }];
+                _shortcutBase = bindings;
+                _shortcutCount = bindings.Count;
+            }
+            return _shortcutBindings;
+        }
+    }
     public int RumbleStyle => Profile?.RumbleStyle ?? cfg.RumbleStyle;
     public int RumbleStrength => Profile?.RumbleStrength ?? cfg.RumbleStrength;
     public int AudioHapticsIntensity => Profile?.AudioHapticsIntensity ?? cfg.AudioHapticsIntensity;

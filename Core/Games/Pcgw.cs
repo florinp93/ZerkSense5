@@ -274,7 +274,7 @@ sealed class PcgwClient
 
     public async Task<PcgwInfo?> LookupAsync(GameRef game, bool refresh = false)
     {
-        if (game.PageOverride == NoPage) return null;
+        if (game.PageOverride == NoPage || Emulators.IsRom(game.Key) && game.PageOverride == null) return null;
         if (!refresh && _cache.TryGetValue(game.Key, out var hit) && hit != null && hit.Version == PcgwInfo.CurrentVersion &&
             DateTime.UtcNow - hit.Fetched < CacheAge && (game.PageOverride == null || hit.Page == game.PageOverride))
             return hit;

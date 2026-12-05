@@ -72,6 +72,39 @@
                         <TextBlock Text="{Binding HiddenGamesText}" Style="{StaticResource Note}" />
                         <Button Style="{StaticResource SmallButton}" Content="Show them again" HorizontalAlignment="Left" Margin="24,0,0,12" Command="{Binding UnhideGames}" />
                     </StackPanel>
+                    <TextBlock Text="Emulators" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl ItemsSource="{Binding EmulatorList}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <hub:HubLink Label="{Binding Name}" Value="{Binding Detail}" ShowChevron="False" Margin="0,0,140,0" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Remove" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0"
+                                            Command="{Binding DataContext.RemoveEmulator, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}"
+                                            Visibility="{Binding Added, Converter={StaticResource Show}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="No emulators found. Supported: RetroArch, DuckStation, PCSX2, RPCS3, PPSSPP, Dolphin, Cemu and Xenia." Style="{StaticResource Note}" TextWrapping="Wrap"
+                               Visibility="{Binding HasEmulators, Converter={StaticResource Hide}}" />
+                    <ItemsControl ItemsSource="{Binding RomFolderList}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <hub:HubLink Label="{Binding Path}" Value="{Binding Detail}" ShowChevron="False" Margin="0,0,140,0" />
+                                    <Button Style="{StaticResource SmallButton}" Content="Remove" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0"
+                                            Command="{Binding DataContext.RemoveRomFolder, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}"
+                                            Visibility="{Binding Auto, Converter={StaticResource Hide}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding EmulatedGamesText}" Style="{StaticResource Note}" />
+                    <TextBlock Text="{Binding EmulatorNote}" Style="{StaticResource Note}" TextWrapping="Wrap" Visibility="{Binding HasEmulatorNote, Converter={StaticResource Show}}" />
+                    <WrapPanel Margin="24,12,0,0">
+                        <Button Style="{StaticResource SmallButton}" Content="Add emulator" Command="{Binding AddEmulator}" />
+                        <Button Style="{StaticResource SmallButton}" Content="Add ROM folder" Command="{Binding AddRomFolder}" />
+                    </WrapPanel>
                     <TextBlock Text="Cover art from SteamGridDB" Style="{StaticResource SectionTitle}" />
                     <TextBlock Text="Optional. Covers, backgrounds and logos come from Steam and other sources without a key; a SteamGridDB key adds more choice."
                                Style="{StaticResource Note}" TextWrapping="Wrap" />

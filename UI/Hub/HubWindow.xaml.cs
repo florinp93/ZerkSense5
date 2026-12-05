@@ -1183,6 +1183,12 @@ sealed partial class HubWindow : Window
             await Shot("game-menu", () => { _vm.DetailsTab = 0; ShowGameMenu(pick); }, 1500);
             CloseSheet();
         }
+        if (_vm.Games.FirstOrDefault(g => g.IsEmulated && g.Installed) is { } rom)
+        {
+            await Shot("game-emulated", () => OpenGame(rom), 5000);
+            await Shot("game-emulation", () => _vm.DetailsTab = 6, 2000);
+            _vm.DetailsTab = 0;
+        }
         await Shot("performance", () => { Go(HubScreen.Performance, true); loadSessions(); }, 4000);
         await Shot("controllers", () => Go(HubScreen.Controllers, true), 2500);
         await Shot("mypc", () => Go(HubScreen.MyPc, true), 3000);

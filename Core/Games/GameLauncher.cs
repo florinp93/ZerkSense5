@@ -9,6 +9,7 @@ static class GameLauncher
 {
     public static string? Launch(string key, string name, LibraryGame? library, string? knownExe)
     {
+        if (library?.Rom is { } rom) return LaunchRom(name, library.Exe, rom);
         string? target = null, folder = null;
         if (key.StartsWith("steam:")) target = $"steam://rungameid/{key[6..]}";
         else if (key.StartsWith("epic:")) target = $"com.epicgames.launcher://apps/{Uri.EscapeDataString(key[5..])}?action=launch&silent=true";
@@ -34,6 +35,89 @@ static class GameLauncher
         {
             return $"{name} didn't start: {e.Message}";
         }
+    }
+
+    static string? LaunchRom(string name, string? emulator, RomGame rom)
+    {
+        if (emulator == null || !File.Exists(emulator)) return $"{rom.Emulator} isn't installed where it was found. Rescan the library.";
+        if (!File.Exists(rom.File)) return $"The game file for {name} is missing: {rom.File}";
+        string folder = Path.GetDirectoryName(emulator)!;
+        string arguments = Emulators.Prepare(emulator, rom);
+        Log.Info($"Starting {name} in {rom.Emulator}");
+        var started = DateTime.Now;
+        AllowSetForegroundWindow(-1);
+        if (ShellLaunch.Run(emulator, folder, arguments))
+        {
+            _ = Task.Run(() => BringToFront(emulator, started));
+            return null;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(emulator, arguments) { UseShellExecute = true, WorkingDirectory = folder });
+            _ = Task.Run(() => BringToFront(emulator, started));
+            return null;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
+        {
+            return $"{name} didn't start: {e.Message}";
+        }
+    }
+
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(nint hwnd, int cmd);
+    [DllImport("user32.dll")] static extern bool IsIconic(nint hwnd);
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint hwnd, out int pid);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+
+    static async Task BringToFront(string exe, DateTime started)
+    {
+        string name = Path.GetFileNameWithoutExtension(exe);
+        DateTime? seen = null;
+        for (int i = 0; i < 90; i++)
+        {
+            await Task.Delay(500);
+            var window = Window(name, started);
+            if (window == 0)
+            {
+                if (seen != null) return;
+                continue;
+            }
+            seen ??= DateTime.Now;
+            GetWindowThreadProcessId(GetForegroundWindow(), out int front);
+            GetWindowThreadProcessId(window, out int owner);
+            if (IsIconic(window) || front != owner) Front(window);
+            if (DateTime.Now - seen > TimeSpan.FromSeconds(8)) return;
+        }
+    }
+
+    static nint Window(string name, DateTime started)
+    {
+        foreach (var p in Process.GetProcessesByName(name))
+            using (p)
+            {
+                try
+                {
+                    if (p.MainWindowHandle != 0 && p.StartTime >= started.AddSeconds(-2)) return p.MainWindowHandle;
+                }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                }
+            }
+        return 0;
+    }
+
+    static void Front(nint window)
+    {
+        if (IsIconic(window)) ShowWindow(window, 9);
+        if (SetForegroundWindow(window)) return;
+        uint target = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        uint self = GetCurrentThreadId();
+        AttachThreadInput(self, target, true);
+        SetForegroundWindow(window);
+        AttachThreadInput(self, target, false);
     }
 
     static string? XboxApp(string contentDir)

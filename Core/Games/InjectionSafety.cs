@@ -20,7 +20,7 @@ static class InjectionSafety
 
     static readonly ConcurrentDictionary<string, string?> FolderScans = new(StringComparer.OrdinalIgnoreCase);
 
-    public static InjectionCheck Check(string? installDir, PcgwInfo? pcgw)
+    public static InjectionCheck Check(string? installDir, PcgwInfo? pcgw, string? key = null)
     {
         if (installDir is { Length: > 0 } && AntiCheatIn(installDir) is { } found)
             return new(InjectVerdict.AntiCheat, $"Anti-cheat found in the game folder ({found})");
@@ -28,6 +28,8 @@ static class InjectionSafety
             return new(InjectVerdict.AntiCheat, $"PCGamingWiki lists anti-cheat: {listed}");
         if (pcgw?.OnlinePlay == true)
             return new(InjectVerdict.Online, "PCGamingWiki lists online multiplayer");
+        if (pcgw == null && key != null && Emulators.IsRom(key))
+            return new(InjectVerdict.Safe, "Emulated game, played offline in the emulator");
         if (pcgw == null)
             return new(InjectVerdict.Unknown, "No PCGamingWiki data to confirm it is single player without anti-cheat");
         if (pcgw.OnlinePlay == null)

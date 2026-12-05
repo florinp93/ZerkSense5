@@ -17,7 +17,9 @@ sealed class GameDetector : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)] static extern nint OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageNameW(nint h, int flags, StringBuilder name, ref int size);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(nint h, int infoClass, nint buffer, int length, out int returned);
 
+    [StructLayout(LayoutKind.Sequential)] struct UNICODE_STRING { public ushort Length, MaximumLength; public nint Buffer; }
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public int dwFlags; }
 
@@ -81,7 +83,10 @@ sealed class GameDetector : IDisposable
         List<LibraryGame> games;
         List<string> folders;
         lock (_cfg.GameFolders) folders = _cfg.GameFolders.ToList();
-        lock (_cfg.CustomGames) games = GameLibrary.Scan(_cfg.CustomGames.ToList(), folders);
+        List<string> emulators, roms;
+        lock (_cfg.Emulators) emulators = _cfg.Emulators.ToList();
+        lock (_cfg.RomFolders) roms = _cfg.RomFolders.ToList();
+        lock (_cfg.CustomGames) games = GameLibrary.Scan(_cfg.CustomGames.ToList(), folders, emulators, roms);
         _uninstall = GameNames.UninstallNames();
         lock (_lock)
         {
@@ -154,7 +159,74 @@ sealed class GameDetector : IDisposable
         if (_current?.ProcessId == pid) return _current;
         string? exe = PathOf(pid);
         if (exe == null || NotGames.Contains(Path.GetFileNameWithoutExtension(exe))) return null;
-        return FromLibrary(exe, pid) ?? FromFullscreen(pid, exe, hwnd);
+        return FromLibrary(exe, pid) ?? (IsEmulator(exe) ? null : FromFullscreen(pid, exe, hwnd));
+    }
+
+    bool IsEmulator(string exe) =>
+        Library.Any(g => g.Rom != null && string.Equals(g.Exe, exe, StringComparison.OrdinalIgnoreCase)) ||
+        Emulators.Known.Any(d => d.Exes.Contains(Path.GetFileName(exe), StringComparer.OrdinalIgnoreCase));
+
+    GameInfo? FromEmulator(string exe, int pid)
+    {
+        var roms = Library.Where(g => g.Rom != null && string.Equals(g.Exe, exe, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (roms.Count == 0)
+        {
+            string file = Path.GetFileName(exe);
+            roms = Library.Where(g => g.Rom != null && string.Equals(Path.GetFileName(g.Exe), file, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        if (roms.Count == 0) return null;
+        LibraryGame? game = null;
+        if (CommandLine(pid) is { Length: > 0 } line)
+        {
+            string normal = line.Replace('/', '\\');
+            game = roms.Where(g => normal.Contains(g.Rom!.File, StringComparison.OrdinalIgnoreCase)).MaxBy(g => g.Rom!.File.Length);
+        }
+        if (game == null)
+        {
+            string title;
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                title = Normal(p.MainWindowTitle);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+            if (title.Length > 0)
+                game = roms.Where(g => Names(g).Any(n => n.Length >= 3 && title.Contains(n))).MaxBy(g => Names(g).Max(n => n.Length));
+        }
+        if (game == null || Ignored(game.Key)) return null;
+        return Info(game, exe, pid);
+    }
+
+    static IEnumerable<string> Names(LibraryGame g)
+    {
+        yield return Normal(g.Name);
+        foreach (var a in g.Aliases ?? []) yield return Normal(Emulators.Title(a));
+        int at = g.Key.LastIndexOf(':');
+        string stem = g.Key[(at + 1)..].Split('#')[0];
+        if (System.Text.RegularExpressions.Regex.IsMatch(stem, @"^[A-Z]{4}\d{5}$")) yield return stem.ToLowerInvariant();
+    }
+
+    static string Normal(string text) => new(text.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+    static string? CommandLine(int pid)
+    {
+        nint h = OpenProcess(0x1000, false, pid);
+        if (h == 0) return null;
+        nint buffer = Marshal.AllocHGlobal(65536);
+        try
+        {
+            if (NtQueryInformationProcess(h, 60, buffer, 65536, out _) != 0) return null;
+            var text = Marshal.PtrToStructure<UNICODE_STRING>(buffer);
+            return text.Buffer == 0 ? null : Marshal.PtrToStringUni(text.Buffer, text.Length / 2);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+            CloseHandle(h);
+        }
     }
 
     GameInfo? FromSteamRunning()
@@ -202,6 +274,7 @@ sealed class GameDetector : IDisposable
     GameInfo? FromLibrary(string exe, int pid)
     {
         if (GameLibrary.IsHelper(exe)) return null;
+        if (IsEmulator(exe)) return FromEmulator(exe, pid);
         var game = Library.FirstOrDefault(g => string.Equals(g.Exe, exe, StringComparison.OrdinalIgnoreCase))
                    ?? Library.FirstOrDefault(g => g.Contains(exe));
         if (game == null || Ignored(game.Key)) return null;

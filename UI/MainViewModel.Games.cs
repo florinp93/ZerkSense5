@@ -223,6 +223,7 @@ partial class MainViewModel
         _games.Changed += () => Application.Current?.Dispatcher.BeginInvoke(() =>
         {
             RebuildGameList();
+            Notify(nameof(EmulatedGamesText));
             if (_page == 0 && _feature == null) FollowRunningGame();
             if (_selected != null && _games.Current?.Game.Key == _selected.Key)
             {
@@ -455,9 +456,10 @@ partial class MainViewModel
 
     void RefreshGames()
     {
+        _selectedPlayed = PlayedText(_selected);
         foreach (var p in new[]
                  {
-                     nameof(SelectedGame), nameof(HasSelection), nameof(SelectedName), nameof(UninstallText), nameof(SelectedPerfRows), nameof(HasSelectedPerfRows), nameof(FavoriteText), nameof(SelectedSource), nameof(SelectedFacts), nameof(HasSelectedFacts), nameof(SelectedIcon),
+                     nameof(SelectedGame), nameof(HasSelection), nameof(SelectedName), nameof(UninstallText), nameof(SelectedPerfRows), nameof(HasSelectedPerfRows), nameof(FavoriteText), nameof(SelectedSource), nameof(SelectedFacts), nameof(HasSelectedFacts), nameof(SelectedPlayed), nameof(HasSelectedPlayed), nameof(SelectedIcon),
                      nameof(SelectedRows), nameof(SelectedPcgwUrl), nameof(HasSelectedPcgw), nameof(SelectedVerdict),
                      nameof(MatchText), nameof(IsAutoMatch), nameof(SelectedUnsure), nameof(SelectedUnsureText), nameof(Matching), nameof(SelectedCover), nameof(HasCover), nameof(SelectedWide), nameof(HasSelectedWide),
                      nameof(HasPromptMod), nameof(PromptModText), nameof(PromptModLinks), nameof(PromptModTitle),
@@ -556,13 +558,25 @@ partial class MainViewModel
 
     public string SelectedName => _selected?.Name ?? "";
     public string SelectedSource => _selected?.Detail ?? "";
+
+    string _selectedPlayed = "";
+
+    public string SelectedPlayed => _selectedPlayed;
+    public bool HasSelectedPlayed => _selectedPlayed.Length > 0;
+
+    string PlayedText(GameListItem? item)
+    {
+        if (item == null || _games.Playtimes().GetValueOrDefault(item.Key) is not { Hours: > 0 } time) return "";
+        string last = time.LastPlayed == default ? "" : $" · last played {time.LastPlayed:d MMM yyyy}";
+        return $"{Playtime.Format(time.Hours)} played{last}";
+    }
     public ImageSource? SelectedIcon => _selected?.Icon;
     public ImageSource? SelectedCover => _selectedCover;
     public bool HasCover => _selectedCover != null;
     ImageSource? _selectedWide;
     public ImageSource? SelectedWide => _selectedWide;
     public bool HasSelectedWide => _selectedWide != null;
-    public string SelectedVerdict => _selected == null ? "" : _selectedLookingUp && SelectedPcgw == null ? "Looking up PCGamingWiki…" : Verdict.For(SelectedPcgw).Summary;
+    public string SelectedVerdict => _selected == null ? "" : _selectedLookingUp && SelectedPcgw == null ? "Looking up PCGamingWiki…" : Verdict.For(_selected.Key, SelectedPcgw).Summary;
     public string SelectedPcgwUrl => SelectedPcgw?.Url ?? "";
     public bool HasSelectedPcgw => SelectedPcgw != null;
 

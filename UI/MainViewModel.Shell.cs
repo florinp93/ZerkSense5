@@ -253,7 +253,7 @@ partial class MainViewModel
     {
         var mode = p?.Mode ?? ControllerMode.Auto;
         if (mode != ControllerMode.Auto) return ControllerModes.Name(mode);
-        var recommended = _selectedPcgw == null ? ControllerMode.DualSense : Verdict.For(_selectedPcgw).Recommended;
+        var recommended = Verdict.For(_selected?.Key ?? "", _selectedPcgw).Recommended;
         return "Auto · " + ControllerModes.Name(_cfg.AutoXboxMode ? recommended : ControllerMode.DualSense);
     }
 

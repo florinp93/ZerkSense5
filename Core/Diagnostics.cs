@@ -283,6 +283,21 @@ static class Diagnostics
         return 0;
     }
 
+    public static int Roms(Config cfg)
+    {
+        var clock = Stopwatch.StartNew();
+        var emulators = Emulators.Find(cfg.Emulators, cfg.RomFolders);
+        Console.WriteLine($"{emulators.Count} emulators found in {clock.ElapsedMilliseconds} ms");
+        foreach (var e in emulators) Console.WriteLine($"  {e.Def.Name,-12} {e.Exe}");
+        clock.Restart();
+        var roms = RomScanner.Scan(emulators, cfg.RomFolders);
+        Console.WriteLine();
+        Console.WriteLine($"{roms.Count} games found in {clock.ElapsedMilliseconds} ms");
+        foreach (var g in roms.OrderBy(g => g.Source).ThenBy(g => g.Name))
+            Console.WriteLine($"  {g.Source,-14} {g.Name,-40} {g.Rom!.Emulator,-12} {g.Key}{(g.Rom.Cover != null ? "  [cover]" : "")}  [disc {RomScanner.Sniff(g.Rom.File) ?? "-"}]\n      {Path.GetFileName(g.Exe)} {Emulators.Prepare(g.Exe!, g.Rom)}");
+        return 0;
+    }
+
     public static int Art(Config cfg, bool noGrid)
     {
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
@@ -291,7 +306,7 @@ static class Diagnostics
         if (noGrid) cfg.SteamGridDbKey = "";
         var store = new LocalStore(Path.Combine(temp, "art.db"));
         var grid = new SteamGridDbClient(cfg, Path.Combine(temp, "steamgriddb-cache.json"));
-        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders);
+        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders, cfg.Emulators, cfg.RomFolders);
         var kinds = new[] { ArtKind.Cover, ArtKind.Wide, ArtKind.Hero, ArtKind.Logo };
         var subjects = library.Select(g => new ArtSubject(g.Key, g.Name, g.SteamAppId, g.InstallDir,
             cfg.Games.GetValueOrDefault(g.Key)?.PcgwPage == PcgwClient.NoPage ? null : pcgw.Cached(g.Key)?.CoverUrl)).ToList();
@@ -302,7 +317,7 @@ static class Diagnostics
         List<ArtResult?[]> results = [];
         for (int pass = 0; pass < 2; pass++)
         {
-            var engine = new ArtworkEngine(store, Path.Combine(temp, "art"), grid, k => cfg.Games.GetValueOrDefault(k), _ => null);
+            var engine = new ArtworkEngine(store, Path.Combine(temp, "art"), grid, k => cfg.Games.GetValueOrDefault(k), _ => null) { Roms = k => library.FirstOrDefault(g => g.Key == k)?.Rom };
             var clock = System.Diagnostics.Stopwatch.StartNew();
             results = Task.WhenAll(subjects.Select(s => Task.WhenAll(kinds.Select(k => engine.FileAsync(s, k))))).GetAwaiter().GetResult().ToList();
             Console.WriteLine($"Pass {pass + 1} ({(pass == 0 ? "empty cache" : "from the index")}): {clock.ElapsedMilliseconds} ms");
@@ -394,7 +409,7 @@ static class Diagnostics
         {
             var profile = cfg.Games.GetValueOrDefault(g.Key);
             var info = await pcgw.LookupAsync(new GameRef(g.Key, profile?.Name ?? g.Name, g.SteamAppId, profile?.PcgwPage, g.Aliases));
-            var check = await Task.Run(() => InjectionSafety.Check(g.InstallDir, info));
+            var check = await Task.Run(() => InjectionSafety.Check(g.InstallDir, info, g.Key));
             return (Game: g, Profile: profile, Pcgw: info, Check: check);
         })).GetAwaiter().GetResult();
         Console.WriteLine($"{library.Count} installed games checked in {clock.ElapsedMilliseconds} ms");
@@ -809,6 +824,15 @@ static class Diagnostics
         report[2 + 9] = 0x01;
         pad.Push(report);
         Check(seen != null && seen.AsSpan().SequenceEqual(report), "No bindings: input passes through unchanged");
+        padCfg.Now.HideShortcut = true;
+        report[2 + 8] = 0x30;
+        pad.Push(report);
+        Check(seen != null && (seen[2 + 8] & 0x30) == 0 && (seen[2 + 7] & 0x20) != 0, "Emulated games: Create + Options is kept from the game for the Couch Mode shortcut");
+        report[2 + 8] = 0x10;
+        pad.Push(report);
+        Check(seen != null && (seen[2 + 8] & 0x10) != 0, "Emulated games: Create alone still reaches the game");
+        padCfg.Now.HideShortcut = false;
+        report[2 + 8] = 0;
         padCfg.Bindings = [new ButtonBinding { Buttons = [PadButton.PS], Action = BindingAction.Nothing }];
         pad.Push(report);
         Check(seen != null && (seen[2 + 9] & 0x01) == 0 && (seen[2 + 7] & 0x20) != 0, "A bound PS button is hidden from the game, other buttons pass");
@@ -991,6 +1015,43 @@ static class Diagnostics
         var badNames = names.Where(n => GameNames.Clean(n.raw) != n.clean).Select(n => $"{n.raw} -> {GameNames.Clean(n.raw)}").ToList();
         Check(badNames.Count == 0, "Game names cleaned from folders and release names" + (badNames.Count > 0 ? ": " + string.Join("; ", badNames) : ""));
 
+        (string raw, string clean)[] romNames =
+        [
+            ("Darkness, The (Europe) (En,Fr,De,Es,It)", "The Darkness"),
+            ("inFamous (USA) (En,Fr,Es) (v02.00)", "inFamous"),
+            ("Legend of Zelda, The - A Link to the Past (USA)", "The Legend of Zelda - A Link to the Past"),
+            ("Final Fantasy VII (USA) (Disc 1)", "Final Fantasy VII"),
+            ("Tetris [!]", "Tetris"),
+        ];
+        var badRoms = romNames.Where(n => Emulators.Title(n.raw) != n.clean).Select(n => $"{n.raw} -> {Emulators.Title(n.raw)}").ToList();
+        Check(badRoms.Count == 0, "ROM titles cleaned from file names" + (badRoms.Count > 0 ? ": " + string.Join("; ", badRoms) : ""));
+        Check(RomScanner.Classify(@"C:\x\README.md", null) == null && RomScanner.Classify(@"C:\x\game.sfc", null) == "snes" && RomScanner.Classify(@"C:\Roms\Genesis\Sonic.md", "genesis") == "genesis",
+            "ROM types come from extensions and folders, never from loose .md files");
+        string rpcs3 = Emulators.Arguments(new EmulatorInstall(Emulators.Known.First(d => d.Id == "rpcs3"), @"C:\e\rpcs3.exe", false), "ps3", @"D:\g\a b.iso") ?? "";
+        Check(rpcs3 == "--no-gui --fullscreen \"D:\\g\\a b.iso\"", "Emulator launch arguments quote the game path");
+        string sniffIso = Path.Combine(Path.GetTempPath(), $"zs5-sniff-{Environment.ProcessId}.iso");
+        try
+        {
+            var image = new byte[0x8000 + 2048 * 3];
+            System.Text.Encoding.ASCII.GetBytes("\u0001CD001").CopyTo(image, 0x8000);
+            BitConverter.GetBytes(18u).CopyTo(image, 0x8000 + 156 + 2);
+            BitConverter.GetBytes(2048u).CopyTo(image, 0x8000 + 156 + 10);
+            image = image.Concat(new byte[2048 * 2]).ToArray();
+            int at = 18 * 2048;
+            byte[] name = System.Text.Encoding.ASCII.GetBytes("SYSTEM.CNF;1");
+            image[at] = (byte)(33 + name.Length + 1);
+            BitConverter.GetBytes(19u).CopyTo(image, at + 2);
+            image[at + 32] = (byte)name.Length;
+            name.CopyTo(image, at + 33);
+            System.Text.Encoding.ASCII.GetBytes("BOOT2 = cdrom0:\\SLUS_209.46;1").CopyTo(image, 19 * 2048);
+            File.WriteAllBytes(sniffIso, image);
+            Check(RomScanner.Sniff(sniffIso) == "ps2", "PlayStation 2 discs are recognised from SYSTEM.CNF");
+        }
+        finally
+        {
+            File.Delete(sniffIso);
+        }
+
         string[] order = ["0.5.9", "0.6.0-alpha.1", "0.6.0-alpha.2", "0.6.0-alpha.10", "0.6.0-alpha.beta", "0.6.0-beta.1", "0.6.0-rc.1", "0.6.0", "0.6.1-alpha.1", "1.0.0"];
         bool ordered = order.Zip(order.Skip(1)).All(p => SemVersion.Parse(p.First)! < SemVersion.Parse(p.Second)!);
         Check(ordered && SemVersion.Parse("v0.6.0-alpha.1")!.ToString() == "0.6.0-alpha.1", "Update versions compare by SemVer rules");
@@ -1056,8 +1117,8 @@ static class Diagnostics
         var solo = new PcgwInfo();
         solo.ReadDetails("{{Middleware\n|anticheat = {{Removed Middleware|GameGuard}}\n}}\n{{Infobox game\n}}");
         check(solo.AntiCheat == null && solo.OnlinePlay == false, "Injection: a page without a network section and only removed anti-cheat counts as single player");
-        check(InjectionSafety.Check(null, solo).Safe && !InjectionSafety.Check(null, online).Safe && !InjectionSafety.Check(null, null).Safe,
-            "Injection: only single player games without anti-cheat are safe, unknown games are not");
+        check(InjectionSafety.Check(null, solo).Safe && !InjectionSafety.Check(null, online).Safe && !InjectionSafety.Check(null, null).Safe && InjectionSafety.Check(null, null, "rom:ps3:Game").Safe,
+            "Injection: only single player games without anti-cheat and emulated games are safe, unknown games are not");
         string dir = Path.Combine(Path.GetTempPath(), $"zs5-inject-{Environment.ProcessId}");
         try
         {

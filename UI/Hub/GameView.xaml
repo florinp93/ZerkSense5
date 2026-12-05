@@ -517,12 +517,10 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" x:Name="Emulation">
                         <TextBlock Text="Emulation" Style="{StaticResource HH2}" Margin="24,0,0,12" />
-                        <hub:HubLink Label="Emulator" Value="{Binding Emulator}" />
-                        <hub:HubChoice Label="Renderer" Choices="Vulkan|Direct3D 12|OpenGL" />
-                        <hub:HubChoice Label="Internal resolution" Choices="Native|2x|3x (1080p)|4x (1440p)|6x (4K)" Selected="3" />
-                        <hub:HubLink Label="Patches" Value="60 fps patch off · widescreen on" />
-                        <hub:HubLink Label="Compatibility" Value="Playable · reported by the emulator's database" ShowChevron="False" />
-                        <hub:HubLink Label="Intended frame rate" Value="30 fps, full speed counts as on target" ShowChevron="False" />
+                        <hub:HubLink Label="Emulator" Value="{Binding Emulator}" ShowChevron="False" />
+                        <hub:HubLink Label="System" Value="{Binding Platform}" ShowChevron="False" />
+                        <hub:HubLink Label="Game file" Value="{Binding RomFile}" ShowChevron="False" />
+                        <hub:HubLink Label="Emulator path" Value="{Binding EmulatorExe}" ShowChevron="False" />
                     </StackPanel>
                 </Grid>
             </Grid>

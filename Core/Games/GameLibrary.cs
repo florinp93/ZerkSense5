@@ -5,7 +5,7 @@ using Microsoft.Win32;
 
 namespace ZerkSense5.Games;
 
-sealed record LibraryGame(string Key, string Name, string Source, int? SteamAppId, string InstallDir, string? Exe = null, string[]? Aliases = null)
+sealed record LibraryGame(string Key, string Name, string Source, int? SteamAppId, string InstallDir, string? Exe = null, string[]? Aliases = null, RomGame? Rom = null)
 {
     public bool Contains(string path) =>
         path.StartsWith(InstallDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
@@ -30,7 +30,7 @@ static class GameLibrary
             .Where(Directory.Exists)
             .ToList();
 
-    public static List<LibraryGame> Scan(IEnumerable<CustomGame> custom, IEnumerable<string> gameFolders)
+    public static List<LibraryGame> Scan(IEnumerable<CustomGame> custom, IEnumerable<string> gameFolders, IEnumerable<string>? emulators = null, IEnumerable<string>? romFolders = null)
     {
         var games = new List<LibraryGame>();
         void Try(Action scan)
@@ -50,6 +50,11 @@ static class GameLibrary
         Try(() => games.AddRange(Xbox()));
         Try(() => games.AddRange(Uninstall(games)));
         Try(() => games.AddRange(GameFolders(gameFolders, games)));
+        if (emulators != null)
+        {
+            var folders = romFolders?.ToList() ?? [];
+            Try(() => games.AddRange(RomScanner.Scan(Emulators.Find(emulators, folders), folders)));
+        }
         foreach (var c in custom)
         {
             if (!File.Exists(c.Exe)) continue;
@@ -71,7 +76,7 @@ static class GameLibrary
             .ToList();
     }
 
-    static string PathTag(string path) =>
+    public static string PathTag(string path) =>
         Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(path.ToLowerInvariant())))[..6].ToLowerInvariant();
 
     public static string CustomKey(string exe) => "exe:" + Path.GetFileName(exe).ToLowerInvariant();
@@ -220,7 +225,7 @@ static class GameLibrary
         foreach (var root in roots.Concat(AutoGameFolders()).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
             foreach (var dir in Directory.EnumerateDirectories(root))
             {
-                if (known.Any(g => g.Contains(dir + "\\"))) continue;
+                if (known.Any(g => g.Contains(dir + "\\")) || Emulators.IsEmulatorFolder(dir)) continue;
                 if (!Directory.EnumerateFiles(dir, "*.exe", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true }).Any()) continue;
                 var id = GameNames.Identify(dir, uninstall);
                 yield return new LibraryGame("dir:" + Path.GetFileName(dir).ToLowerInvariant(), id.Name, "Games folder", id.SteamAppId, dir, null, id.Aliases);

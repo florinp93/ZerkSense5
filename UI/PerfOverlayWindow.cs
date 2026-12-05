@@ -243,7 +243,7 @@ sealed class PerfOverlayController : IDisposable
         _checking = true;
         var pcgw = s.Pcgw;
         string? dir = _games.Library.FirstOrDefault(g => g.Key == s.Game.Key)?.InstallDir ?? Path.GetDirectoryName(s.Game.ExePath);
-        Task.Run(() => InjectionSafety.Check(dir, pcgw)).ContinueWith(t =>
+        Task.Run(() => InjectionSafety.Check(dir, pcgw, s.Game.Key)).ContinueWith(t =>
         {
             _checking = false;
             if (t.Status != TaskStatus.RanToCompletion) return;
