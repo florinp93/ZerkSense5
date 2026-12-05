@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0-beta.3] - 2026-12-05
+
+### Added
+- Emulated games in the library. RetroArch, DuckStation, PCSX2, RPCS3, PPSSPP, Dolphin, Cemu and Xenia are found in the usual install folders, Steam and folders named `EMU`, `Emulators` or `Emulation` at a drive root, or added by hand. Games come from each emulator's own game list (and Xenia Manager's), from ROM folders you add, and from `ROMs` and `Emulation` folders at a drive root. Disc images are told apart by reading the disc.
+- Emulated games start full screen in their emulator, are detected while they run, count playtime and record performance sessions like any other game. PlayStation games use DualSense mode, other systems Xbox 360 mode when automatic Xbox mode is on.
+- Emulated games get the in-game performance overlay. For Vulkan emulators it is set up before the emulator starts, so it shows from the first launch.
+- RPCS3 games start in borderless fullscreen, so clicking another window no longer blanks the screen. Zerk Sense 5 gives RPCS3 a copy of your settings (the game's own config if it has one) with only Exclusive Fullscreen Mode changed from Automatic to Disable; your RPCS3 files are not touched. A mode you set to Enable is kept.
+- An emulator that starts behind another window or minimized is brought to the front.
+- While an emulated game runs, pressing Create + Options together opens the Couch Mode overlay without reaching the game, so RPCS3 and other emulators that use Select + Start no longer react to it as well. Each button on its own still reaches the game, and a binding of your own for Create + Options takes priority.
+- Covers and backgrounds for emulated games come from the emulator (Xenia Manager, RPCS3), the libretro thumbnail sets, or SteamGridDB.
+- Settings, Game library has an Emulators card in the window and in Couch Mode. An emulated game's page in Couch Mode shows its emulator, system and file.
+- The game page in the window shows total playtime and the last time you played.
+
+### Fixed
+- usbip-win2 installed to a custom folder is now found from its Windows uninstall entry. A folder can also be entered as the usbip path.
+
 ## [0.12.0-beta.2] - 2026-12-03
 
 ### Fixed
@@ -163,6 +179,7 @@ First public pre-release.
 - A DualSense Edge is presented as a regular DualSense.
 - Covers are shown for Steam games only.
 
+[0.12.0-beta.3]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.12.0-beta.3
 [0.12.0-beta.2]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.12.0-beta.2
 [0.12.0-beta.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.12.0-beta.1
 [0.11.0-alpha.2]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.11.0-alpha.2
