@@ -196,73 +196,40 @@
                 </Grid>
 
                 <StackPanel x:Name="Recommended" Visibility="Collapsed">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition />
-                            <ColumnDefinition Width="40" />
-                            <ColumnDefinition Width="1.3*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
-                            <hub:HubChoice Label="Aim for" Choices="Quality|Balanced|Performance" Selected="{Binding Quality}" />
-                            <hub:HubChoice Label="Target frame rate" Choices="30 fps|40 fps|60 fps|90 fps|120 fps|144 fps" Selected="{Binding TargetFps}" />
-                            <hub:HubChoice Label="Resolution" Choices="1080p|1440p ultrawide|1440p|4K" Selected="{Binding TargetRes}" />
-                            <hub:HubToggle Label="Allow upscaling" IsOn="{Binding Upscaling}" />
-                            <hub:HubToggle Label="Allow frame generation" Hint="Only recommended when the game already reaches 50 fps without it" IsOn="{Binding FrameGen}" />
-                            <hub:HubToggle Label="Allow ray tracing" IsOn="{Binding RayTracing}" />
+                    <Border Style="{StaticResource HPanel}">
+                        <StackPanel>
+                            <TextBlock x:Name="ConfigTitle" Text="Reading settings…" Style="{StaticResource HH2}" />
+                            <TextBlock x:Name="ConfigSource" Style="{StaticResource HCaption}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            <Grid x:Name="ConfigHeader" Margin="0,24,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="1.4*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Setting" Style="{StaticResource HOverline}" />
+                                <TextBlock Grid.Column="1" Text="Now" Style="{StaticResource HOverline}" />
+                                <TextBlock Grid.Column="2" Text="Read as" Style="{StaticResource HOverline}" Width="120" />
+                            </Grid>
+                            <ItemsControl x:Name="ConfigList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,9,0,9" ToolTip="{Binding Key}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2*" />
+                                                <ColumnDefinition Width="1.4*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource HBody}" FontSize="19" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" Style="{StaticResource HBodyDim}" FontSize="19" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding StatusText}" Style="{StaticResource HCaption}" Width="120" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="ConfigNote" Text="Read only. Verified settings come from known engine formats; Inferred and Uncertain ones are matched by name."
+                                       Style="{StaticResource HCaption}" TextWrapping="Wrap" Margin="0,16,0,0" />
                         </StackPanel>
-                        <Border Grid.Column="2" Style="{StaticResource HPanel}">
-                            <StackPanel>
-                                <Grid>
-                                    <StackPanel>
-                                        <TextBlock Text="Balanced for 60 fps at 1440p" Style="{StaticResource HH2}" />
-                                        <TextBlock Text="Based on 41 sessions from 17 players with an RTX 4070 and a similar CPU" Style="{StaticResource HCaption}" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                    <StackPanel HorizontalAlignment="Right">
-                                        <TextBlock Text="94-104 fps" Style="{StaticResource HH2}" HorizontalAlignment="Right" />
-                                        <TextBlock Text="was 86 fps · 1% low 71 (was 64)" Style="{StaticResource HCaption}" HorizontalAlignment="Right" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                </Grid>
-                                <Grid Margin="0,24,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="2*" />
-                                        <ColumnDefinition />
-                                        <ColumnDefinition />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Setting" Style="{StaticResource HOverline}" />
-                                    <TextBlock Grid.Column="1" Text="Now" Style="{StaticResource HOverline}" />
-                                    <TextBlock Grid.Column="2" Text="Recommended" Style="{StaticResource HOverline}" />
-                                    <TextBlock Grid.Column="3" Text="Read as" Style="{StaticResource HOverline}" Width="110" />
-                                </Grid>
-                                <ItemsControl ItemsSource="{Binding DataContext.Recommended, RelativeSource={RelativeSource AncestorType=Window}}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,9,0,9">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="2*" />
-                                                    <ColumnDefinition />
-                                                    <ColumnDefinition />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Name}" Style="{StaticResource HBody}" FontSize="19" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Current}" Style="{StaticResource HBodyDim}" FontSize="19" />
-                                                <TextBlock x:Name="Rec" Grid.Column="2" Text="{Binding Recommended}" Style="{StaticResource HBodyDim}" FontSize="19" />
-                                                <TextBlock Grid.Column="3" Text="{Binding Status}" Style="{StaticResource HCaption}" Width="110" />
-                                            </Grid>
-                                            <DataTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding Changes}" Value="True">
-                                                    <Setter TargetName="Rec" Property="Foreground" Value="{DynamicResource HAccent}" />
-                                                    <Setter TargetName="Rec" Property="FontWeight" Value="SemiBold" />
-                                                </DataTrigger>
-                                            </DataTemplate.Triggers>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock Text="Read only for now. Settings marked Inferred or Uncertain are never changed automatically."
-                                           Style="{StaticResource HCaption}" TextWrapping="Wrap" Margin="0,16,0,0" />
-                            </StackPanel>
-                        </Border>
-                    </Grid>
+                    </Border>
                 </StackPanel>
 
                 <Grid x:Name="Controller" Visibility="Collapsed">
@@ -322,31 +289,32 @@
                         <StackPanel x:Name="Facts" />
                     </Border>
                     <StackPanel Grid.Column="2">
-                        <Border Style="{StaticResource HPanel}">
+                        <Border x:Name="RequirementsPanel" Style="{StaticResource HPanel}" Margin="0,0,0,20">
                             <StackPanel>
-                                <TextBlock Text="System requirements · from the publisher" Style="{StaticResource HOverline}" />
+                                <TextBlock Text="System requirements · from PCGamingWiki" Style="{StaticResource HOverline}" />
                                 <Grid Margin="0,14,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition />
+                                        <ColumnDefinition Width="24" />
                                         <ColumnDefinition />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel>
+                                    <StackPanel x:Name="MinimumPanel">
                                         <TextBlock Text="Minimum" Style="{StaticResource HBody}" FontWeight="SemiBold" />
-                                        <TextBlock Text="Core i7-6700 / Ryzen 5 1600&#x0a;GTX 1060 6 GB / RX 580 8 GB&#x0a;12 GB RAM · 70 GB SSD" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,8,0,0" />
+                                        <TextBlock x:Name="MinimumText" Style="{StaticResource HBodyDim}" FontSize="19" TextWrapping="Wrap" Margin="0,8,0,0" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1">
+                                    <StackPanel x:Name="RecommendedPanel" Grid.Column="2">
                                         <TextBlock Text="Recommended" Style="{StaticResource HBody}" FontWeight="SemiBold" />
-                                        <TextBlock Text="Core i7-12700 / Ryzen 7 7800X3D&#x0a;RTX 2060 SUPER / RX 5700 XT&#x0a;16 GB RAM · 70 GB SSD" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,8,0,0" />
+                                        <TextBlock x:Name="RecommendedText" Style="{StaticResource HBodyDim}" FontSize="19" TextWrapping="Wrap" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource HPanel}" Margin="0,20,0,0">
+                        <Border Style="{StaticResource HPanel}">
                             <StackPanel>
                                 <TextBlock Text="Graphics settings found on this PC" Style="{StaticResource HOverline}" />
-                                <TextBlock Text="%LOCALAPPDATA%\CD Projekt Red\Cyberpunk 2077\UserSettings.json" Style="{StaticResource HBodyDim}" FontSize="17" TextWrapping="Wrap" Margin="0,10,0,0" />
-                                <TextBlock Text="31 settings read · 24 verified · 5 inferred · 2 unknown" Style="{StaticResource HBody}" FontSize="19" Margin="0,8,0,0" />
-                                <TextBlock Text="Location from PCGamingWiki. Only this file is read; nothing is uploaded." Style="{StaticResource HCaption}" Margin="0,8,0,0" />
+                                <TextBlock x:Name="ConfigFile" Style="{StaticResource HBodyDim}" FontSize="17" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                <TextBlock x:Name="ConfigSummary" Style="{StaticResource HBody}" FontSize="19" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                <TextBlock x:Name="ConfigOrigin" Style="{StaticResource HCaption}" TextWrapping="Wrap" Margin="0,8,0,0" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

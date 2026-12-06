@@ -1,0 +1,18 @@
+{
+  "name": "zerksense5-community",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "migrate:local": "wrangler d1 migrations apply zerksense5 --local",
+    "migrate:remote": "wrangler d1 migrations apply zerksense5 --remote",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261203.1",
+    "typescript": "7.0.2",
+    "wrangler": "4.171.0"
+  }
+}

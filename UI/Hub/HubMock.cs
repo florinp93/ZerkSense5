@@ -250,19 +250,28 @@ static class HubMock
         new("RTX 4060 Laptop", "Core i7-13700H", "1080p", "Medium", "DLSS Balanced", "Off", 71, 50, 23, "Broader estimate"),
     ];
 
-    public static List<HubSetting> Settings() =>
-    [
-        new("Preset", "High", "High", "Verified"),
-        new("Ray tracing", "Ultra", "Medium", "Verified"),
-        new("Path tracing", "Off", "Off", "Verified"),
-        new("DLSS", "Quality", "Quality", "Verified"),
-        new("Frame generation", "Off", "Off", "Verified"),
-        new("Texture quality", "High", "High", "Verified"),
-        new("Shadow quality", "High", "Medium", "Inferred"),
-        new("Volumetric fog", "Ultra", "High", "Inferred"),
-        new("Screen space reflections", "Psycho", "High", "Verified"),
-        new("Crowd density", "High", "High", "Uncertain"),
-    ];
+    public static HubGameConfig Settings()
+    {
+        const string file = @"C:\Users\Player\AppData\Local\CD Projekt Red\Cyberpunk 2077\UserSettings.json";
+        var verified = ZerkSense5.GameConfig.SettingStatus.Verified;
+        var inferred = ZerkSense5.GameConfig.SettingStatus.Inferred;
+        List<ZerkSense5.GameConfig.GameSetting> settings =
+        [
+            new("Resolution", "2560 × 1440", verified, file, "Resolution", 0),
+            new("Quality preset", "High", verified, file, "QualityPreset", 1),
+            new("Display mode", "Fullscreen", verified, file, "WindowMode", 2),
+            new("V-Sync", "Off", verified, file, "VSync", 3),
+            new("Upscaler", "DLSS Quality", verified, file, "DLSS", 6),
+            new("Frame generation", "Off", verified, file, "DLSSFrameGen", 7),
+            new("Ray tracing", "Ultra", verified, file, "RayTracing", 8),
+            new("Textures", "High", verified, file, "TextureQuality", 9),
+            new("Shadows", "High", inferred, file, "CascadedShadowsResolution", 10),
+            new("Volumetrics", "Ultra", inferred, file, "VolumetricFogResolution", 20),
+        ];
+        return new HubGameConfig(new ZerkSense5.GameConfig.ConfigReport(settings, [file], [], [file], 31, "PCGamingWiki"),
+            "1080p Low @ 60FPS\nCore i7-6700 / Ryzen 5 1600\nGTX 1060 6 GB / RX 580 8 GB\n12 GB RAM · 70 GB SSD",
+            "1440p High @ 60FPS\nCore i7-12700 / Ryzen 7 7800X3D\nRTX 2060 SUPER / RX 5700 XT\n16 GB RAM · 70 GB SSD");
+    }
 
     public static List<HubSpec> Hardware() =>
     [

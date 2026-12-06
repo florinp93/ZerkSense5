@@ -1,0 +1,12 @@
+{
+  "name": "zerksense5-community",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "triggers": { "crons": ["*/30 * * * *", "17 3 * * *"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "zerksense5", "database_id": "7d057c3c-7934-4197-9122-7e5366ab8fb3", "migrations_dir": "migrations" }
+  ],
+  "vars": { "DAILY_SESSION_BUDGET": "6000" }
+}

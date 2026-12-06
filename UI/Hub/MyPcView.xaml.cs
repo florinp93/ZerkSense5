@@ -37,10 +37,11 @@ sealed partial class MyPcView : HubScreenView
         if (!_gpuBusy)
         {
             _gpuBusy = true;
-            Task.Run(() => _gpu.Read()).ContinueWith(t =>
+            Task.Run(() => (Load: _gpu.Read(), Temperature: ZerkSense5.Performance.GpuTemperature.Read())).ContinueWith(t =>
             {
                 _gpuBusy = false;
-                if (t.Result.Percent is double gpu) GpuLive.Text = $"{gpu:0}%";
+                if (t.Result.Load.Percent is double gpu) GpuLive.Text = $"{gpu:0}%";
+                TempLive.Text = t.Result.Temperature is double c ? $"{c:0} °C" : "-";
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
         if (GetSystemTimes(out long idle, out long kernel, out long user))
@@ -54,9 +55,28 @@ sealed partial class MyPcView : HubScreenView
         if (GlobalMemoryStatusEx(ref mem)) RamLive.Text = $"{(mem.TotalPhys - mem.AvailPhys) / 1073741824.0:0.0} GB";
     }
 
-    void OnReview(object sender, RoutedEventArgs e) => Host?.ShowToast("Review each session and see its data before it is sent");
-    void OnPayload(object sender, RoutedEventArgs e) => Host?.ShowToast("Shows the exact JSON that would be sent for your last session");
-    void OnHistory(object sender, RoutedEventArgs e) => Host?.ShowToast("Lists what you shared, with Delete on each");
-    void OnDelete(object sender, RoutedEventArgs e) => Host?.ShowToast("Preview: would delete all your shared sessions after you confirm");
-    void OnExport(object sender, RoutedEventArgs e) => Host?.ShowToast("Preview: saves a report to your Documents folder");
+    public override void Entered() => Vm.Desktop.RefreshCommunity();
+
+    void OnReview(object sender, RoutedEventArgs e) => Host?.ShowShareQueue();
+    void OnPayload(object sender, RoutedEventArgs e) => Host?.ShowShareExample();
+    void OnHistory(object sender, RoutedEventArgs e) => Host?.ShowShareHistory();
+    void OnDelete(object sender, RoutedEventArgs e)
+    {
+        if (Vm.Desktop.Community.HasShared) Host?.ConfirmDeleteShared();
+        else Host?.ShowToast("You have not shared anything");
+    }
+    async void OnExport(object sender, RoutedEventArgs e)
+    {
+        var vm = Vm;
+        string live = $"CPU {CpuLive.Text} · GPU {GpuLive.Text} · GPU temperature {TempLive.Text} · memory in use {RamLive.Text}";
+        try
+        {
+            string path = await Task.Run(() => SystemReport.Save(vm, live));
+            Host?.ShowToast($"Report saved to Documents\\{Path.GetFileName(path)}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Host?.ShowToast($"Couldn't save the report: {ex.Message}");
+        }
+    }
 }

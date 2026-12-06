@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Game pages show the graphics settings each game is using, read from its own settings files. Locations come from PCGamingWiki, with Unreal Engine, Unity and Source games also found from the game's folder. Each value is marked Verified (a known engine format), Inferred or Uncertain (matched by name). Files are only read, never changed. In Couch Mode the tab is now called Graphics settings; the window shows them on the game page.
+- The Information tab in Couch Mode shows the game's minimum and recommended system requirements from PCGamingWiki.
+- My PC shows the GPU temperature, for any graphics card whose driver reports it.
+- My PC remembers how you like to play (resolution, frame rate, quality, upscaling, frame generation, ray tracing).
+- Export a system report from My PC. It is saved as a text file in Documents, without serial numbers or the PC's name.
+- Community sharing, off until you accept it. When the app opens it explains what would be shared and why, and asks: Accept and share, Decline (don't ask again), or Remind me next time. Couch Mode asks with the controller.
+- Once you accept, sessions of 5 minutes or more are sent when the game closes. Turn off Send sessions without asking to review each one first in Settings, Community or in My PC, where each one shows the exact data before you send or discard it.
+- See and delete what you shared, one session at a time or everything at once, which also removes the token that links your sessions. Turning sharing off clears the waiting sessions and offers to delete what was sent.
+- Frame rate predictions from the community on game pages, in the window and in Couch Mode: the range players with a PC like yours measured, at the resolution you play at, always with how it was matched (matching hardware, the same GPU, or similar hardware estimated from specifications), how many sessions and players it comes from, and a confidence. Games without enough shared sessions say there is no reliable prediction. Reading predictions sends only your GPU model, CPU model, laptop or desktop and resolution, without a token; your games are matched on this PC. It can be turned off in Settings, Community and in My PC.
+- PRIVACY.md lists every field that is sent and what never is.
+- A Support on Ko-fi button in the top bar of the window and of Couch Mode, on every page. It opens ko-fi.com/zerkiller in your browser.
+
 ## [0.12.0-beta.3] - 2026-12-05
 
 ### Added

@@ -8,6 +8,9 @@ namespace ZerkSense5.Hardware;
 
 sealed record HardwareItem(string Title, string Value, string Detail);
 
+sealed record HardwareProfile(string Cpu, int Cores, int Threads, string Gpu, string? GpuDeviceId, int VramMb, bool Laptop, int RamGb, int RamMhz, string Os, string? Driver,
+    int DisplayWidth, int DisplayHeight, int? DisplayRefresh);
+
 static unsafe class HardwareProbe
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -54,10 +57,46 @@ static unsafe class HardwareProbe
         return items;
     }
 
+    public static HardwareProfile Profile()
+    {
+        T Try<T>(Func<T> read, T fallback)
+        {
+            try
+            {
+                return read();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ExternalException or ArgumentException or IndexOutOfRangeException)
+            {
+                Log.Info($"Hardware profile skipped a part: {e.Message}");
+                return fallback;
+            }
+        }
+        var (cores, _) = Try(Cores, (Environment.ProcessorCount, 0));
+        var gpu = Try(MainGpu, null);
+        var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        GlobalMemoryStatusEx(ref status);
+        var modules = Try(MemoryModules, []);
+        int ramGb = (int)Math.Max(1, Math.Round(Math.Max(status.TotalPhys / 1073741824.0, modules.Sum(m => m.SizeGb))));
+        int ramMhz = modules.Select(m => m.Configured > 0 ? m.Configured : m.Speed).DefaultIfEmpty(0).Max();
+        var screen = Try(Screens, []).OrderByDescending(s => (long)s.Width * s.Height).FirstOrDefault();
+        using var os = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+        int build = int.TryParse(os?.GetValue("CurrentBuild") as string, out int b) ? b : Environment.OSVersion.Version.Build;
+        return new HardwareProfile(Try(ProcessorName, "Processor"), cores, Math.Max(cores, Environment.ProcessorCount),
+            gpu?.Name ?? "Unknown", gpu?.DeviceId, gpu == null ? 0 : (int)(gpu.Value.Memory / 1048576), Try(Laptop, false), ramGb, ramMhz,
+            $"Windows {(build >= 22000 ? 11 : 10)} {build}", gpu == null ? null : DriverText(gpu.Value.Provider, gpu.Value.Driver),
+            (int)screen.Width, (int)screen.Height, screen.Hz > 0 ? (int)Math.Round(screen.Hz) : null);
+    }
+
+    static string ProcessorName()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+        return System.Text.RegularExpressions.Regex.Replace(Clean(key?.GetValue("ProcessorNameString") as string ?? "Processor"), @"\s+\d+-Core Processor$|\s+CPU\s+@.*$", "");
+    }
+
     static HardwareItem Processor()
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-        string name = System.Text.RegularExpressions.Regex.Replace(Clean(key?.GetValue("ProcessorNameString") as string ?? "Processor"), @"\s+\d+-Core Processor$|\s+CPU\s+@.*$", "");
+        string name = ProcessorName();
         int threads = Environment.ProcessorCount;
         var (cores, performance) = Cores();
         string coreText = performance > 0 && performance < cores ? $"{cores} cores ({performance} performance + {cores - performance} efficiency)" : $"{cores} cores";
@@ -97,11 +136,17 @@ static unsafe class HardwareProbe
         return driver == null ? gpu.Value : $"{driver} · {gpu.Value}";
     }
 
-    static HardwareItem? Graphics()
+    static (string Name, string Provider, string Driver, ulong Memory, string? DeviceId)? MainGpu()
     {
+        var gpus = Gpus();
+        return gpus.Count == 0 ? null : gpus.OrderByDescending(g => g.Memory).First();
+    }
+
+    static List<(string Name, string Provider, string Driver, ulong Memory, string? DeviceId)> Gpus()
+    {
+        var gpus = new List<(string Name, string Provider, string Driver, ulong Memory, string? DeviceId)>();
         using var root = Registry.LocalMachine.OpenSubKey(GpuClass);
-        if (root == null) return null;
-        var gpus = new List<(string Name, string Provider, string Driver, ulong Memory)>();
+        if (root == null) return gpus;
         foreach (var sub in root.GetSubKeyNames().Where(n => n.Length == 4 && n.All(char.IsDigit)))
         {
             using var key = root.OpenSubKey(sub);
@@ -121,8 +166,16 @@ static unsafe class HardwareProbe
                     _ => 0,
                 },
             };
-            gpus.Add((Clean(name), key.GetValue("ProviderName") as string ?? "", key.GetValue("DriverVersion") as string ?? "", memory));
+            var match = System.Text.RegularExpressions.Regex.Match(key.GetValue("MatchingDeviceId") as string ?? "", @"ven_([0-9a-f]{4})&dev_([0-9a-f]{4})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            string? device = match.Success ? $"{match.Groups[1].Value}:{match.Groups[2].Value}".ToLowerInvariant() : null;
+            gpus.Add((Clean(name), key.GetValue("ProviderName") as string ?? "", key.GetValue("DriverVersion") as string ?? "", memory, device));
         }
+        return gpus;
+    }
+
+    static HardwareItem? Graphics()
+    {
+        var gpus = Gpus();
         if (gpus.Count == 0) return null;
         var main = gpus.OrderByDescending(g => g.Memory).First();
         var details = new List<string>();
@@ -164,19 +217,45 @@ static unsafe class HardwareProbe
         return new HardwareItem("Memory", $"{installed:0} GB {type}".Trim(), details.Count > 0 ? string.Join(" · ", details) : "Speed not reported by the firmware");
     }
 
-    static List<(double SizeGb, int Speed, int Configured, string? Type)> MemoryModules()
+    static byte[]? Smbios()
     {
-        var list = new List<(double, int, int, string?)>();
         const uint Rsmb = 0x52534D42;
         uint size = GetSystemFirmwareTable(Rsmb, 0, null, 0);
-        if (size == 0) return list;
+        if (size == 0) return null;
         var data = new byte[size];
-        if (GetSystemFirmwareTable(Rsmb, 0, data, size) != size) return list;
+        return GetSystemFirmwareTable(Rsmb, 0, data, size) == size ? data : null;
+    }
+
+    static IEnumerable<(byte Type, int Offset, byte Length)> Structures(byte[] data)
+    {
         int end = 8 + BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4));
         for (int i = 8; i + 4 <= end && i + 4 <= data.Length;)
         {
             byte type = data[i], length = data[i + 1];
-            if (length < 4) break;
+            if (length < 4) yield break;
+            yield return (type, i, length);
+            if (type == 127) yield break;
+            int j = i + length;
+            while (j + 1 < data.Length && (data[j] != 0 || data[j + 1] != 0)) j++;
+            i = j + 2;
+        }
+    }
+
+    static bool Laptop()
+    {
+        if (Smbios() is not { } data) return false;
+        foreach (var (type, i, length) in Structures(data))
+            if (type == 3 && length > 5 && i + 5 < data.Length)
+                return (data[i + 5] & 0x7F) is 8 or 9 or 10 or 14 or 30 or 31 or 32;
+        return false;
+    }
+
+    static List<(double SizeGb, int Speed, int Configured, string? Type)> MemoryModules()
+    {
+        var list = new List<(double, int, int, string?)>();
+        if (Smbios() is not { } data) return list;
+        foreach (var (type, i, length) in Structures(data))
+        {
             if (type == 17 && length >= 0x17)
             {
                 int raw = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(i + 0x0C));
@@ -193,10 +272,6 @@ static unsafe class HardwareProbe
                     list.Add((mb / 1024.0, speed, configured, kind));
                 }
             }
-            if (type == 127) break;
-            int j = i + length;
-            while (j + 1 < data.Length && (data[j] != 0 || data[j + 1] != 0)) j++;
-            i = j + 2;
         }
         return list;
     }
@@ -275,15 +350,28 @@ static unsafe class HardwareProbe
 
     static HardwareItem? Displays()
     {
+        var screens = Screens();
+        if (screens.Count == 0) return null;
+        var main = screens.OrderByDescending(s => (long)s.Width * s.Height).First();
+        string value = $"{main.Width} x {main.Height} · {Math.Round(main.Hz)} Hz";
+        var details = new List<string>();
+        if (main.Name.Length > 0) details.Add(main.Name);
+        details.Add(main.HdrOn ? "HDR on" : main.HdrSupported ? "HDR supported, off" : "No HDR");
+        if (screens.Count > 1) details.Add($"{screens.Count} displays");
+        return new HardwareItem("Display", value, string.Join(" · ", details));
+    }
+
+    static List<(string Name, uint Width, uint Height, double Hz, bool HdrOn, bool HdrSupported)> Screens()
+    {
         const uint ActiveOnly = 2;
-        if (GetDisplayConfigBufferSizes(ActiveOnly, out uint pathCount, out uint modeCount) != 0 || pathCount == 0) return null;
+        var screens = new List<(string Name, uint Width, uint Height, double Hz, bool HdrOn, bool HdrSupported)>();
+        if (GetDisplayConfigBufferSizes(ActiveOnly, out uint pathCount, out uint modeCount) != 0 || pathCount == 0) return screens;
         var paths = new byte[pathCount * 72];
         var modes = new byte[modeCount * 64];
-        var screens = new List<(string Name, uint Width, uint Height, double Hz, bool HdrOn, bool HdrSupported)>();
         fixed (byte* pp = paths)
         fixed (byte* mp = modes)
         {
-            if (QueryDisplayConfig(ActiveOnly, ref pathCount, pp, ref modeCount, mp, 0) != 0) return null;
+            if (QueryDisplayConfig(ActiveOnly, ref pathCount, pp, ref modeCount, mp, 0) != 0) return screens;
             var name = stackalloc byte[420];
             var color = stackalloc byte[32];
             for (int i = 0; i < pathCount; i++)
@@ -315,14 +403,7 @@ static unsafe class HardwareProbe
                 screens.Add((monitor, width, height, den == 0 ? 0 : (double)num / den, (flags & 2) != 0, (flags & 1) != 0));
             }
         }
-        if (screens.Count == 0) return null;
-        var main = screens.OrderByDescending(s => (long)s.Width * s.Height).First();
-        string value = $"{main.Width} x {main.Height} · {Math.Round(main.Hz)} Hz";
-        var details = new List<string>();
-        if (main.Name.Length > 0) details.Add(main.Name);
-        details.Add(main.HdrOn ? "HDR on" : main.HdrSupported ? "HDR supported, off" : "No HDR");
-        if (screens.Count > 1) details.Add($"{screens.Count} displays");
-        return new HardwareItem("Display", value, string.Join(" · ", details));
+        return screens;
     }
 
     static string Maker(string s) => s switch

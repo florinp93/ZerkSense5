@@ -4,6 +4,8 @@ using ZerkSense5.Games;
 
 namespace ZerkSense5;
 
+enum CommunityChoice { Undecided, Accepted, Declined }
+
 sealed class Config
 {
     public static readonly JsonSerializerOptions Json = new()
@@ -91,6 +93,16 @@ sealed class Config
     public bool CouchAdaptiveAccent { get; set; } = true;
     public bool CouchReducedMotion { get; set; }
     public bool CouchSounds { get; set; } = true;
+    public int PlayResolution { get; set; } = 2;
+    public int PlayFrameRate { get; set; } = 2;
+    public int PlayQuality { get; set; } = 1;
+    public bool PlayUpscaling { get; set; } = true;
+    public bool PlayFrameGen { get; set; }
+    public bool PlayRayTracing { get; set; } = true;
+    public CommunityChoice CommunitySharing { get; set; }
+    public bool CommunityAutoSend { get; set; } = true;
+    public bool CommunityIncludeSettings { get; set; } = true;
+    public bool CommunityPredictions { get; set; } = true;
     public bool SkipSetupPrompt { get; set; }
     public bool AutoCheckUpdates { get; set; } = true;
     public bool? IncludePrereleases { get; set; }
@@ -166,6 +178,7 @@ sealed class Config
             p.OwnBindings = p.OwnBindings!.Where(b => b != null).ToList();
             foreach (var b in p.OwnBindings) b.Buttons = (b.Buttons ?? new()).Where(x => Enum.IsDefined(x)).Distinct().ToList();
         }
+        if (!Enum.IsDefined(CommunitySharing)) CommunitySharing = CommunityChoice.Undecided;
         if (!Enum.IsDefined(GyroMode)) GyroMode = GyroMode.Off;
         if (!Enum.IsDefined(GyroActivation)) GyroActivation = GyroActivation.HoldToAim;
         if (!Enum.IsDefined(GyroButton)) GyroButton = PadButton.L2;

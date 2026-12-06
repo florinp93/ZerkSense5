@@ -19,6 +19,10 @@
                         <TextBlock Text="GPU" Style="{StaticResource HCaption}" HorizontalAlignment="Right" />
                     </StackPanel>
                     <StackPanel Margin="0,0,44,0">
+                        <TextBlock x:Name="TempLive" Text="-" Style="{StaticResource HH2}" HorizontalAlignment="Right" />
+                        <TextBlock Text="GPU temperature" Style="{StaticResource HCaption}" HorizontalAlignment="Right" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,44,0">
                         <TextBlock x:Name="RamLive" Text="-" Style="{StaticResource HH2}" HorizontalAlignment="Right" />
                         <TextBlock Text="Memory in use" Style="{StaticResource HCaption}" HorizontalAlignment="Right" />
                     </StackPanel>
@@ -55,7 +59,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="How you like to play" Style="{StaticResource HH2}" Margin="24,0,0,4" />
-                    <TextBlock Text="Predictions, recommendations and Discover use these." Style="{StaticResource HBodyDim}" FontSize="19" Margin="24,0,0,12" />
+                    <TextBlock Text="Saved on this PC. Recommendations will use these." Style="{StaticResource HBodyDim}" FontSize="19" Margin="24,0,0,12" />
                     <hub:HubChoice Label="Resolution" Choices="1080p|1440p ultrawide|1440p|4K" Selected="{Binding TargetRes}" />
                     <hub:HubChoice Label="Target frame rate" Choices="30 fps|40 fps|60 fps|90 fps|120 fps|144 fps" Selected="{Binding TargetFps}" />
                     <hub:HubChoice Label="Prefer" Choices="Quality|Balanced|Performance" Selected="{Binding Quality}" />
@@ -69,17 +73,18 @@
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="Community" Style="{StaticResource HH2}" Margin="24,0,0,4" />
                     <TextBlock Text="{Binding ContributeText}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="24,0,0,12" />
-                    <hub:HubToggle Label="Share my performance with the community" Hint="Off unless you turn it on. Predictions work either way." IsOn="{Binding Contribute}" />
+                    <hub:HubToggle Label="Share my performance with the community" Hint="Off unless you turn it on. Predictions use what other players shared." IsOn="{Binding Contribute}" />
                     <StackPanel Visibility="{Binding Contribute, Converter={StaticResource Show}}">
                         <hub:HubToggle Label="Send sessions without asking" IsOn="{Binding AutoSubmit}" />
                         <hub:HubToggle Label="Include graphics settings" IsOn="{Binding IncludeSettings}" />
-                        <hub:HubLink Label="Waiting for review" Value="2 sessions" Click="OnReview" />
-                        <hub:HubLink Label="What gets sent" Value="See the exact data" Click="OnPayload" />
-                        <hub:HubLink Label="My contributions" Value="0 sent" Click="OnHistory" />
-                        <hub:HubLink Label="Delete everything I shared" Value="" Click="OnDelete" />
+                        <hub:HubLink Label="Waiting for review" Value="{Binding ShareQueueValue}" Click="OnReview" />
                     </StackPanel>
+                    <hub:HubToggle Label="Show community predictions" Hint="Sends only your GPU model, CPU model and play resolution. Your games are matched on this PC." IsOn="{Binding ShowPredictions}" />
+                    <hub:HubLink Label="What gets sent" Value="See the exact data" Click="OnPayload" />
+                    <hub:HubLink Label="My contributions" Value="See and delete" Click="OnHistory" />
+                    <hub:HubLink Label="Delete everything I shared" Value="" Click="OnDelete" />
                     <TextBlock Text="Report" Style="{StaticResource SectionTitle}" />
-                    <hub:HubLink Label="Export a system report" Value="Without serial numbers or your PC's name" Click="OnExport" />
+                    <hub:HubLink Label="Export a system report" Value="Saved to Documents, without serial numbers or your PC's name" Click="OnExport" />
                 </StackPanel>
             </Grid>
         </StackPanel>

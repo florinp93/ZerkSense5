@@ -132,6 +132,21 @@ sealed class LocalStore
             PRIMARY KEY (store, id)
         );
         """,
+        """
+        CREATE TABLE community_shares (
+            session_id INTEGER PRIMARY KEY,
+            client_id TEXT NOT NULL,
+            state TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            lookup TEXT NOT NULL,
+            server_id INTEGER,
+            server_status TEXT,
+            error TEXT,
+            created_at INTEGER NOT NULL,
+            sent_at INTEGER
+        );
+        CREATE INDEX community_shares_state ON community_shares(state);
+        """,
     ];
 
     const int KeptBackups = 5;

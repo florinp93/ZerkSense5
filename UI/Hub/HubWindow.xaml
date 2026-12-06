@@ -57,6 +57,12 @@
                     <hub:HubGlyph Action="TabRight" Margin="-14,0,0,0" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="KofiButton" Style="{StaticResource HChip}" Padding="20,8" Margin="0,0,18,0" Background="#FF5E5B" Foreground="White" ToolTip="Support Zerk Sense 5 on Ko-fi">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xEB52;" FontFamily="{StaticResource HIcons}" FontSize="17" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Support on Ko-fi" VerticalAlignment="Center" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="SearchButton" Style="{StaticResource HIconButton}" Content="&#xE721;" Margin="0,0,10,0" Background="Transparent" />
                     <Button x:Name="SettingsButton" Style="{StaticResource HIconButton}" Content="&#xE713;" Margin="0,0,10,0" Background="Transparent" />
                     <Button x:Name="DesktopButton" Style="{StaticResource HChip}" Padding="20,8" Margin="8,0,28,0" ToolTip="Back to the desktop app (F11)">
@@ -148,6 +154,27 @@
                         <TextBlock x:Name="ContextMeta" Style="{StaticResource HCaption}" Margin="0,8,0,28" TextWrapping="Wrap" />
                         <StackPanel x:Name="ContextItems" />
                     </StackPanel>
+                </Border>
+                <Border x:Name="DataSheet" HorizontalAlignment="Right" Width="1000" Background="{StaticResource HSurface}" Visibility="Collapsed"
+                        hub:HubFocus.Scope="True">
+                    <Border.RenderTransform>
+                        <TranslateTransform />
+                    </Border.RenderTransform>
+                    <Grid Margin="40,56,40,40">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="DataTitle" Style="{StaticResource HH2}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="DataMeta" Style="{StaticResource HCaption}" Margin="0,8,0,20" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel x:Name="DataItems" Grid.Row="1" Margin="0,0,0,16" />
+                        <ScrollViewer x:Name="DataScroll" Grid.Row="2" Style="{StaticResource HScroll}" HorizontalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="DataText" FontFamily="Cascadia Mono, Consolas" FontSize="16" Foreground="{StaticResource HDim}" />
+                        </ScrollViewer>
+                    </Grid>
                 </Border>
                 <Border x:Name="ArtSheet" HorizontalAlignment="Right" Width="1000" Background="{StaticResource HSurface}" Visibility="Collapsed"
                         hub:HubFocus.Scope="True">

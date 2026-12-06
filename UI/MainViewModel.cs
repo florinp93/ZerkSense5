@@ -59,6 +59,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         InitControls();
         InitPerf(perf);
         InitSteam();
+        InitCommunity();
         Refresh();
     }
 
@@ -68,6 +69,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
     {
         _saveTimer.Stop();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        _ = Predictions.RefreshAsync();
     }
 
     void Saved([CallerMemberName] string? name = null)
@@ -346,6 +348,47 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         set { _cfg.CouchReducedMotion = value; Saved(); }
     }
 
+    public int PlayResolution
+    {
+        get => _cfg.PlayResolution;
+        set
+        {
+            _cfg.PlayResolution = value;
+            Saved();
+            _ = Predictions.RefreshAsync();
+        }
+    }
+
+    public int PlayFrameRate
+    {
+        get => _cfg.PlayFrameRate;
+        set { _cfg.PlayFrameRate = value; Saved(); }
+    }
+
+    public int PlayQuality
+    {
+        get => _cfg.PlayQuality;
+        set { _cfg.PlayQuality = value; Saved(); }
+    }
+
+    public bool PlayUpscaling
+    {
+        get => _cfg.PlayUpscaling;
+        set { _cfg.PlayUpscaling = value; Saved(); }
+    }
+
+    public bool PlayFrameGen
+    {
+        get => _cfg.PlayFrameGen;
+        set { _cfg.PlayFrameGen = value; Saved(); }
+    }
+
+    public bool PlayRayTracing
+    {
+        get => _cfg.PlayRayTracing;
+        set { _cfg.PlayRayTracing = value; Saved(); }
+    }
+
     public bool CouchSounds
     {
         get => _cfg.CouchSounds;
@@ -377,6 +420,13 @@ sealed partial class MainViewModel : INotifyPropertyChanged
     public string VersionText => $"Zerk Sense 5 · v{Updater.Current}";
 
     public ICommand OpenUrl { get; }
+
+    public const string KofiUrl = "https://ko-fi.com/zerkiller";
+
+    public ICommand OpenKofi { get; } = new Relay(_ =>
+    {
+        if (!Games.ShellLaunch.Run(KofiUrl, null)) Process.Start(new ProcessStartInfo(KofiUrl) { UseShellExecute = true });
+    });
     public ICommand OpenSetup { get; }
     public event Action? SetupRequested;
     public ICommand OpenHub { get; }

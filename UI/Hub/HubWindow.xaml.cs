@@ -260,6 +260,7 @@ sealed partial class HubWindow : Window
         Resources["HAccent"] = new SolidColorBrush(_accentTo);
         _accentTimer.Tick += (_, _) => StepAccent();
         InitializeComponent();
+        WireCommunity();
         DataContext = vm;
         _focus = new FocusEngine(Root);
         vm.LibraryChanging += KeepFocus;
@@ -286,6 +287,11 @@ sealed partial class HubWindow : Window
         }
         NavBar.ItemsSource = _navButtons;
         SearchButton.Click += (_, _) => OpenSearch();
+        KofiButton.Click += (_, _) =>
+        {
+            _vm.Desktop.OpenKofi.Execute(null);
+            ShowToast("Ko-fi opened in your browser. Thank you for the support");
+        };
         PreviewTextInput += OnTextInput;
         SettingsButton.Click += (_, _) => Go(HubScreen.Settings);
         DownloadsButton.Click += (_, _) => ShowDownloads();
@@ -555,6 +561,7 @@ sealed partial class HubWindow : Window
                 ? [new HubPrompt(Nav.Accept, "Open"), new HubPrompt(Nav.TabLeft, "Previous"), new HubPrompt(Nav.TabRight, "Next"), new HubPrompt(Nav.QuickMenu, "Quick menu")]
                 : Current.Prompts(_focus.Current),
             _ when _sheet == KeyboardSheet => [new HubPrompt(Nav.Accept, "Type"), new HubPrompt(Nav.Tertiary, "Delete"), new HubPrompt(Nav.Secondary, "Space"), new HubPrompt(Nav.Menu, "Done"), new HubPrompt(Nav.Back, "Close")],
+            _ when _sheet == DataSheet => [new HubPrompt(Nav.Accept, "Select"), new HubPrompt(Nav.PageDown, "Scroll"), new HubPrompt(Nav.Back, "Close")],
             _ => [new HubPrompt(Nav.Accept, "Select"), new HubPrompt(Nav.Back, "Close")],
         };
         foreach (var p in list) _prompts.Add(p);
@@ -803,6 +810,12 @@ sealed partial class HubWindow : Window
             case Nav.Accept:
                 _focus.Activate();
                 return;
+            case Nav.PageUp or Nav.PageDown when _sheet == DataSheet:
+                ScrollData(nav == Nav.PageDown ? DataScroll.ViewportHeight * 0.8 : -DataScroll.ViewportHeight * 0.8);
+                return;
+            case Nav.Up or Nav.Down when _sheet == DataSheet:
+                if (!_focus.Move(nav, _sheet!)) ScrollData(nav == Nav.Down ? 160 : -160);
+                return;
             case Nav.Up or Nav.Down or Nav.Left or Nav.Right:
                 _focus.Move(nav, _sheet!);
                 return;
@@ -817,6 +830,8 @@ sealed partial class HubWindow : Window
                 return;
         }
     }
+
+    void ScrollData(double by) => SmoothScroll.To(DataScroll, Math.Clamp(DataScroll.VerticalOffset + by, 0, DataScroll.ScrollableHeight), false, !_vm.ReducedMotion);
 
     public void OpenSheet(FrameworkElement sheet)
     {
@@ -1282,6 +1297,9 @@ sealed partial class HubWindow : Window
         await Shot("performance-overlay", () => _vm.PerfTab = 2, 1500);
         _vm.PerfTab = 0;
         await Shot("mypc", () => Go(HubScreen.MyPc, true), 1500);
+        await Shot("community-prompt", AskCommunity, 1500);
+        await Shot("community-example", async () => { var p = await Share.PreviewAsync(); ShowData("What a shared session looks like", p.Heading, p.Json, back => back("", "Back", AskCommunity)); }, 3000);
+        CloseSheet();
         for (int i = 0; i < 10; i++)
         {
             int tab = i;

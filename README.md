@@ -30,7 +30,8 @@ A full-screen interface made for the TV and the controller. Open it from the win
 
 - **Home:** your last game up front, then Continue playing, Full DualSense support, Recently added and more.
 - **Library:** covers, 16:9 art, a list or a view per platform, with filters for installed, not installed, favorites, PC, emulated and DualSense support.
-- **Game pages:** overview, your performance in that game, recommended settings, controller support, details, screenshots and launch options.
+- **Game pages:** overview, your performance in that game or what players with a PC like yours measured, the graphics settings the game is using (read from its settings files, never changed), controller support, details and system requirements, screenshots and launch options.
+- **My PC:** your hardware, live CPU and GPU load, GPU temperature, how you like to play, a system report you can save, community sharing and community predictions.
 - **Downloads:** Steam downloads show in the top bar and on Home. Install a game you own with one press and pick the drive with the controller.
 - **Quick menu** with the PS button, a game menu with Options, an on-screen keyboard for search, and navigation sounds.
 - **A start screen** covers the TV while a game launches.
@@ -185,6 +186,8 @@ These run without the GUI. Use `dotnet ZerkSense5.dll` to skip the admin prompt.
 | `--hardware` | Shows what Zerk Sense 5 reads about this PC |
 | `--inject-check` | Shows, for every game in the library, whether the overlay would be drawn inside it and why |
 | `--roms` | Lists the emulators found and every emulated game with the command it starts with |
+| `--configs [name]` | Shows, for every game or the ones matching a name, where its settings files are and what is read from them |
+| `--share-check [folder]` | Builds the community payload for recent sessions without sending anything, and writes them to the folder if given |
 
 ## Settings and data
 

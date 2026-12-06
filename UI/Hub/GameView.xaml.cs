@@ -35,7 +35,7 @@ sealed partial class GameView : HubScreenView
         var game = Vm.Details;
         var list = new List<(string Name, int Panel)> { ("Overview", 0) };
         if (HubFeatures.Store && game?.HasOffers == true) list.Add(("Store", 7));
-        list.AddRange([("Performance", 1), ("Recommended settings", 2), ("Controller", 3), ("Information", 4), ("Media", 5)]);
+        list.AddRange([("Performance", 1), ("Graphics settings", 2), ("Controller", 3), ("Information", 4), ("Media", 5)]);
         if (game?.Installed != false) list.Add((game?.IsEmulated == true ? "Emulation" : "Launch options", 6));
         foreach (var (name, panel) in list)
         {
@@ -100,7 +100,43 @@ sealed partial class GameView : HubScreenView
         Fact("Graphics API", game.Api);
         Fact("Identity", game.SteamAppId is int id ? $"Steam {id} · PCGamingWiki matched" : game.IsEmulated ? "Read from the emulator's game list or a ROM folder" : "Added manually · confirmed by you");
         Media.ItemsSource = null;
+        _ = LoadConfigAsync(game);
         if (game.SteamAppId is int appId) _ = LoadMediaAsync(game, appId);
+    }
+
+    async Task LoadConfigAsync(HubGame game)
+    {
+        ConfigTitle.Text = "Reading settings…";
+        ConfigSource.Text = "";
+        ConfigList.ItemsSource = null;
+        ConfigHeader.Visibility = ConfigNote.Visibility = Visibility.Collapsed;
+        ConfigFile.Text = ConfigSummary.Text = ConfigOrigin.Text = "";
+        RequirementsPanel.Visibility = Visibility.Collapsed;
+        var config = Vm.ReadConfig == null ? HubGameConfig.Empty : await Vm.ReadConfig(game);
+        if (_shown != game) return;
+        var report = config.Report;
+        bool any = report.Settings.Count > 0;
+        ConfigTitle.Text = game.IsEmulated ? "Settings live in the emulator" : !game.Installed ? "Install the game to read its settings" : report.Summary;
+        ConfigSource.Text = report.Found ? Files(report) : game.IsEmulated ? $"Graphics options for emulated games are set in {game.Emulator}." : game.Installed ? "No settings file was found in the game's folder or the usual places for its engine." : "";
+        ConfigList.ItemsSource = report.Settings;
+        ConfigHeader.Visibility = ConfigNote.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        ConfigFile.Text = report.Found ? Files(report) : report.Unreadable.FirstOrDefault() ?? "";
+        ConfigSummary.Text = game.IsEmulated ? "Set in the emulator" : report.Summary;
+        ConfigOrigin.Text = report.Found ? $"Location from {report.Origin}. Read only; nothing is changed or uploaded." : "";
+        MinimumText.Text = config.Minimum;
+        RecommendedText.Text = config.Recommended;
+        MinimumPanel.Visibility = config.Minimum.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RecommendedPanel.Visibility = config.Recommended.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RequirementsPanel.Visibility = config.Minimum.Length + config.Recommended.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    static string Files(ZerkSense5.GameConfig.ConfigReport report)
+    {
+        var shown = report.Settings.Select(s => s.File).Distinct().ToList();
+        if (shown.Count == 0) shown = [report.Files[0]];
+        int listed = Math.Min(2, shown.Count);
+        string text = string.Join("\n", shown.Take(listed).Select(ZerkSense5.GameConfig.ConfigReader.ShortPath));
+        return report.Files.Count > listed ? $"{text}\n+{report.Files.Count - listed} more files" : text;
     }
 
     async Task LoadMediaAsync(HubGame game, int appId)

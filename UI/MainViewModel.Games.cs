@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using ZerkSense5.Games;
+using ZerkSense5.GameConfig;
 
 namespace ZerkSense5.UI;
 
@@ -356,6 +357,7 @@ partial class MainViewModel
         _selectedWide = null;
         _selectedMeta = null;
         _selectedInject = null;
+        _selectedConfig = ConfigReport.Empty;
         _matching = false;
         MatchResults.Clear();
         PickingCover = false;
@@ -391,7 +393,34 @@ partial class MainViewModel
         RefreshGames();
         _ = LoadMetadataAsync(item);
         _ = LoadInjectAsync(item);
+        _ = LoadConfigAsync(item);
         await LoadCoverAsync();
+    }
+
+    ConfigReport _selectedConfig = ConfigReport.Empty;
+
+    public IReadOnlyList<GameSetting> SelectedSettings => _selectedConfig.Settings;
+    public bool HasSelectedSettings => _selectedConfig.Found || _selectedConfig.Unreadable.Count > 0;
+    public string SelectedSettingsText
+    {
+        get
+        {
+            var file = _selectedConfig.Settings.FirstOrDefault()?.File ?? _selectedConfig.Files.FirstOrDefault() ?? _selectedConfig.Unreadable.FirstOrDefault();
+            return file == null ? "" : $"{_selectedConfig.Summary}. Read only, from {ConfigReader.ShortPath(file)}";
+        }
+    }
+
+    async Task LoadConfigAsync(GameListItem item)
+    {
+        var library = _games.Library.FirstOrDefault(g => g.Key == item.Key);
+        if (library == null || library.Rom != null) return;
+        var pcgw = _selectedPcgw;
+        var report = await Task.Run(() => ConfigReader.Read(library.InstallDir, pcgw));
+        if (_selected?.Key != item.Key) return;
+        _selectedConfig = report;
+        Notify(nameof(SelectedSettings));
+        Notify(nameof(HasSelectedSettings));
+        Notify(nameof(SelectedSettingsText));
     }
 
     GameMetadata? _selectedMeta;
@@ -451,6 +480,7 @@ partial class MainViewModel
         _selectedCover = null;
         RefreshGames();
         _ = LoadInjectAsync(item);
+        _ = LoadConfigAsync(item);
         await LoadCoverAsync();
     }
 
@@ -468,7 +498,7 @@ partial class MainViewModel
                      nameof(ProfileLightbarBrush), nameof(HasGames), nameof(ProfileAudioHaptics),
                      nameof(ProfileTouchpadMouse), nameof(ProfileBindings), nameof(TouchpadMouseState),
                      nameof(ProfileGyroMode), nameof(OverrideGyroSensitivity), nameof(ProfileGyroSensitivity),
-                     nameof(ProfileGyroSensitivityText), nameof(GyroState),
+                     nameof(ProfileGyroSensitivityText), nameof(GyroState), nameof(HasSelectedPrediction), nameof(SelectedPredictionRange), nameof(SelectedPredictionText), nameof(SelectedPredictionTitle),
                  })
             Notify(p);
         TriggerLab?.SelectedGameChanged();

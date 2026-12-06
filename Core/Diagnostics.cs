@@ -423,6 +423,297 @@ static class Diagnostics
         return 0;
     }
 
+    public static int Configs(Config cfg, string? filter)
+    {
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-configs-{Environment.ProcessId}");
+        Directory.CreateDirectory(temp);
+        string pcgwCache = Path.Combine(temp, "pcgw-cache.json");
+        if (File.Exists(Path.Combine(dataDir, "pcgw-cache.json"))) File.Copy(Path.Combine(dataDir, "pcgw-cache.json"), pcgwCache);
+        var pcgw = new PcgwClient(pcgwCache);
+        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders)
+            .Where(g => g.Rom == null && (filter == null || g.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        int found = 0;
+        foreach (var game in library)
+        {
+            var profile = cfg.Games.GetValueOrDefault(game.Key);
+            var info = pcgw.LookupAsync(new GameRef(game.Key, profile?.Name ?? game.Name, game.SteamAppId, profile?.PcgwPage, game.Aliases)).GetAwaiter().GetResult();
+            var clock = Stopwatch.StartNew();
+            var report = ZerkSense5.GameConfig.ConfigReader.Read(game.InstallDir, info);
+            if (report.Found) found++;
+            Console.WriteLine();
+            Console.WriteLine($"{game.Name}  [{clock.ElapsedMilliseconds} ms]  {report.Summary}{(report.Origin.Length > 0 ? "  from " + report.Origin : "")}");
+            foreach (var path in info?.ConfigPaths ?? []) Console.WriteLine($"  pcgw   {path}");
+            foreach (var root in report.Roots) Console.WriteLine($"  root   {root}");
+            foreach (var file in report.Files) Console.WriteLine($"  file   {file}");
+            foreach (var file in report.Unreadable) Console.WriteLine($"  binary {file}");
+            foreach (var s in report.Settings) Console.WriteLine($"  {s.Status,-9} {s.Name,-22} {s.Value,-18} {s.Key}");
+        }
+        Console.WriteLine();
+        Console.WriteLine($"{found} of {library.Count} games have settings files");
+        try
+        {
+            Directory.Delete(temp, true);
+        }
+        catch (IOException)
+        {
+        }
+        return 0;
+    }
+
+    sealed class FakeCommunityServer : IDisposable
+    {
+        readonly System.Net.HttpListener _listener = new();
+
+        public FakeCommunityServer()
+        {
+            var probe = new TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            Url = $"http://localhost:{port}";
+            _listener.Prefixes.Add(Url + "/");
+            _listener.Start();
+            _ = Task.Run(ServeAsync);
+        }
+
+        public string Url { get; }
+
+        public ConcurrentQueue<(string Method, Uri Url, bool Token)> Requests { get; } = new();
+
+        async Task ServeAsync()
+        {
+            while (_listener.IsListening)
+            {
+                System.Net.HttpListenerContext context;
+                try
+                {
+                    context = await _listener.GetContextAsync();
+                }
+                catch (Exception e) when (e is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException)
+                {
+                    return;
+                }
+                var request = context.Request;
+                Requests.Enqueue((request.HttpMethod, request.Url!, request.Headers["Authorization"] != null));
+                (int status, string body) = request.Url!.AbsolutePath switch
+                {
+                    "/v1/contributor/token" => (201, """{"token":"fake-token"}"""),
+                    "/v1/sessions" => (201, """{"id":7,"status":"accepted"}"""),
+                    "/v1/predictions" => (200, """{"releases":[{"release":"r_f","title":"F","ids":{"steam":["4321"]},"tier":2,"label":"Measured on the same GPU","fps":{"p25":50,"p50":55,"p75":61},"p1Low":{"p50":40},"sessions":9,"contributors":4,"newest":"2026-12","confidence":"medium"}]}"""),
+                    _ => (404, """{"error":"not_found","message":"Unknown path."}"""),
+                };
+                var bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                context.Response.StatusCode = status;
+                context.Response.ContentType = "application/json";
+                await context.Response.OutputStream.WriteAsync(bytes);
+                context.Response.Close();
+            }
+        }
+
+        public void Dispose() => _listener.Close();
+    }
+
+    static void FakeServerTests(Action<bool, string> check)
+    {
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-fake-server-test-{Environment.ProcessId}");
+        Directory.CreateDirectory(temp);
+        using var server = new FakeCommunityServer();
+        try
+        {
+            var store = new Storage.LocalStore(Path.Combine(temp, "test.db"));
+            using (var db = store.Open())
+            {
+                Storage.LocalStore.Execute(db, """
+                    INSERT INTO perf_sessions(id, key, name, started_at, seconds, measured_seconds, avg_fps, median_ms, low1_fps, low01_fps, cpu_percent, vram_gb, ram_gb, app_cpu_percent, api, series)
+                    VALUES (1, 'steam:4321', 'Fake', 0, 900, 900, 90, 11, 70, 60, 40, 8, 16, 0.1, 'dx12', x'');
+                    INSERT INTO community_shares(session_id, client_id, state, payload, lookup, created_at) VALUES (1, 'fakeclient01', 'queued', '{"release":{"id":"r_f"}}', '{}', 0);
+                    """);
+            }
+            var cfg = new Config { CommunityAutoSend = true };
+            var share = new Community.CommunityShare(cfg, () => store, _ => (null, null), temp, server.Url);
+            foreach (var choice in new[] { CommunityChoice.Undecided, CommunityChoice.Declined })
+            {
+                cfg.CommunitySharing = choice;
+                share.SendQueuedAsync().GetAwaiter().GetResult();
+                share.SendAsync(1).GetAwaiter().GetResult();
+            }
+            check(server.Requests.IsEmpty && !File.Exists(Path.Combine(temp, "community.bin")), "Fake server: no request at all while sharing is undecided or declined");
+
+            cfg.CommunitySharing = CommunityChoice.Accepted;
+            string sent = share.SendAsync(1).GetAwaiter().GetResult();
+            var calls = server.Requests.ToArray();
+            check(sent.EndsWith(" sent", StringComparison.Ordinal) && calls.Length == 2
+                  && calls[0] is ("POST", { AbsolutePath: "/v1/contributor/token" }, false)
+                  && calls[1] is ("POST", { AbsolutePath: "/v1/sessions" }, true), "Fake server: after Accept the session is sent once, with a token issued by the server");
+            server.Requests.Clear();
+
+            var predictions = new Community.CommunityPredictions(cfg, temp, server.Url);
+            cfg.CommunityPredictions = false;
+            predictions.RefreshAsync(true).GetAwaiter().GetResult();
+            check(server.Requests.IsEmpty, "Fake server: no prediction request while predictions are off");
+            cfg.CommunityPredictions = true;
+            predictions.RefreshAsync(true).GetAwaiter().GetResult();
+            var read = server.Requests.ToArray();
+            var keys = read.Length == 1 ? System.Web.HttpUtility.ParseQueryString(read[0].Url.Query).AllKeys : [];
+            check(read.Length == 1 && read[0].Method == "GET" && !read[0].Token && keys.Order().SequenceEqual(["cpu", "gpu", "h", "laptop", "w"]),
+                "Fake server: predictions send only GPU, CPU, laptop and resolution, without a token");
+            check(predictions.For(4321, null)?.Contributors == 4, "Fake server: predictions are matched to the library on this PC");
+        }
+        finally
+        {
+            Storage.LocalStore.CloseAll();
+            try
+            {
+                Directory.Delete(temp, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    static void PredictionTests(Action<bool, string> check)
+    {
+        var predictions = new Community.CommunityPredictions(new Config(), Path.GetTempPath());
+        int count = predictions.Apply(System.Text.Json.Nodes.JsonNode.Parse("""
+            {"releases":[
+              {"release":"r_a","title":"A","ids":{"steam":["1234"]},"tier":1,"label":"Measured on matching hardware","fps":{"p25":58,"p50":64.2,"p75":71},"p1Low":{"p50":41},"sessions":6,"contributors":3,"newest":"2026-11","confidence":"medium"},
+              {"release":"r_b","title":"B","ids":{"steam":["99"]},"tier":2,"label":"","fps":{"p25":1,"p50":2,"p75":3},"sessions":0,"contributors":0}
+            ]}
+            """)!);
+        var a = predictions.For(1234, null);
+        check(count == 1 && a != null && a.Range == "58-71 fps", "Predictions are read and matched to a game by its Steam id on this PC");
+        check(a != null && a.Detail.Contains("6 sessions from 3 players") && a.Detail.Contains("Measured on matching hardware"), "A prediction always shows its label and session and player counts");
+        check(predictions.For(99, null) == null && predictions.For(5, null) == null, "Games without enough shared sessions get no prediction");
+        check(Community.CommunityPredictions.None.StartsWith("No reliable prediction", StringComparison.Ordinal), "Games without a prediction say there is no reliable prediction");
+    }
+
+    static void CommunityTests(Action<bool, string> check)
+    {
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-community-test-{Environment.ProcessId}");
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var store = new Storage.LocalStore(Path.Combine(temp, "test.db"));
+            using (var db = store.Open())
+            {
+                Storage.LocalStore.Execute(db, """
+                    INSERT INTO perf_sessions(id, key, name, started_at, seconds, measured_seconds, avg_fps, median_ms, low1_fps, low01_fps, cpu_percent, vram_gb, ram_gb, app_cpu_percent, api, series)
+                    VALUES (1, 'steam:1', 'Test', 0, 900, 900, 90, 11, 70, 60, 40, 8, 16, 0.1, 'dx12', x'');
+                    INSERT INTO community_shares(session_id, client_id, state, payload, lookup, created_at) VALUES (1, 'testclient01', 'queued', '{}', '{}', 0);
+                    """);
+            }
+            var cfg = new Config();
+            var share = new Community.CommunityShare(cfg, () => store, _ => (null, null), temp);
+            check(cfg.CommunitySharing == CommunityChoice.Undecided && cfg.CommunityAutoSend && cfg.CommunityIncludeSettings, "Community sharing starts undecided, sent automatically once accepted, settings included");
+            check(share.SendAsync(1).GetAwaiter().GetResult() == "Sharing is off" && !File.Exists(Path.Combine(temp, "community.bin")), "Nothing is sent and no token is made before sharing is accepted");
+            cfg.CommunitySharing = CommunityChoice.Declined;
+            share.ClearQueue();
+            check(share.Items("queued").Count == 0 && share.Items("discarded").Count == 1, "Turning sharing off clears the queue");
+            cfg.CommunitySharing = CommunityChoice.Accepted;
+            share.OfferLatestAsync().GetAwaiter().GetResult();
+            check(share.Items("queued").Count == 0, "A session already handled is not offered again");
+        }
+        finally
+        {
+            Storage.LocalStore.CloseAll();
+            try
+            {
+                Directory.Delete(temp, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    public static int ShareSend(Config cfg, int count)
+    {
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
+        if (File.Exists(Path.Combine(dataDir, "pcgw-cache.json"))) File.Copy(Path.Combine(dataDir, "pcgw-cache.json"), Path.Combine(Path.GetTempPath(), $"zs5-send-pcgw-{Environment.ProcessId}.json"), true);
+        var pcgw = new PcgwClient(Path.Combine(Path.GetTempPath(), $"zs5-send-pcgw-{Environment.ProcessId}.json"));
+        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders).Where(g => g.Rom == null).ToList();
+        var store = new Storage.LocalStore(Path.Combine(dataDir, "zerksense5.db"));
+        cfg.CommunitySharing = CommunityChoice.Accepted;
+        var share = new Community.CommunityShare(cfg, () => store, key =>
+        {
+            var game = library.FirstOrDefault(g => string.Equals(g.Key, key, StringComparison.OrdinalIgnoreCase));
+            var profile = cfg.Games.GetValueOrDefault(key);
+            var info = game == null || profile?.PcgwPage == PcgwClient.NoPage ? null
+                : pcgw.LookupAsync(new GameRef(game.Key, profile?.Name ?? game.Name, game.SteamAppId, profile?.PcgwPage, game.Aliases)).GetAwaiter().GetResult();
+            return (game, info);
+        }, dataDir);
+        int sent = 0;
+        foreach (var s in Performance.SessionRecorder.Load(store, 40))
+        {
+            if (sent >= count) break;
+            string? skipped = share.QueueAsync(s).GetAwaiter().GetResult();
+            if (skipped != null)
+            {
+                Console.WriteLine($"{s.Name,-40} skipped: {skipped}");
+                continue;
+            }
+            string result = share.SendAsync(s.Id).GetAwaiter().GetResult();
+            Console.WriteLine($"{s.Name,-40} {result}");
+            if (result.EndsWith(" sent", StringComparison.Ordinal)) sent++;
+        }
+        foreach (var r in share.HistoryAsync().GetAwaiter().GetResult()) Console.WriteLine($"  on server: #{r.Id} {r.Line} · {r.Status}");
+        Storage.LocalStore.CloseAll();
+        return 0;
+    }
+
+    public static int ShareCheck(Config cfg, string? outDir)
+    {
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-share-{Environment.ProcessId}");
+        Directory.CreateDirectory(temp);
+        string db = Path.Combine(temp, "zerksense5.db");
+        using (var source = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(dataDir, "zerksense5.db")};Mode=ReadOnly"))
+        {
+            source.Open();
+            using var copy = source.CreateCommand();
+            copy.CommandText = "VACUUM INTO $target";
+            copy.Parameters.AddWithValue("$target", db);
+            copy.ExecuteNonQuery();
+        }
+        string pcgwCache = Path.Combine(temp, "pcgw-cache.json");
+        if (File.Exists(Path.Combine(dataDir, "pcgw-cache.json"))) File.Copy(Path.Combine(dataDir, "pcgw-cache.json"), pcgwCache);
+        var pcgw = new PcgwClient(pcgwCache);
+        var library = GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders).Where(g => g.Rom == null).ToList();
+        var store = new Storage.LocalStore(db);
+        var share = new Community.CommunityShare(cfg, () => store, key =>
+        {
+            var game = library.FirstOrDefault(g => string.Equals(g.Key, key, StringComparison.OrdinalIgnoreCase));
+            var profile = cfg.Games.GetValueOrDefault(key);
+            var info = game == null || profile?.PcgwPage == PcgwClient.NoPage ? null
+                : pcgw.LookupAsync(new GameRef(game.Key, profile?.Name ?? game.Name, game.SteamAppId, profile?.PcgwPage, game.Aliases)).GetAwaiter().GetResult();
+            return (game, info);
+        }, temp);
+        int built = 0;
+        var sessions = Performance.SessionRecorder.Load(store, 40);
+        foreach (var s in sessions)
+        {
+            var (json, why) = share.CheckAsync(s).GetAwaiter().GetResult();
+            Console.WriteLine($"{s.Name,-40} {s.MeasuredSeconds / 60,4} min  {(json != null ? "ready" : "skipped: " + why)}");
+            if (json == null || outDir == null) continue;
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, $"session-{s.Id}.json"), json);
+            built++;
+        }
+        Console.WriteLine($"{built} payloads written of {sessions.Count} sessions. Nothing was sent.");
+        Storage.LocalStore.CloseAll();
+        try
+        {
+            Directory.Delete(temp, true);
+        }
+        catch (IOException)
+        {
+        }
+        return 0;
+    }
+
     public static int Metadata(Config cfg)
     {
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
@@ -485,6 +776,9 @@ static class Diagnostics
         }
         double used = (Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds;
         Console.WriteLine($"GPU usage read once a second: {used / 10:0.0} ms of CPU per read, {used / wall.Elapsed.TotalMilliseconds * 100 / Environment.ProcessorCount:0.000}% of the whole CPU");
+        var tempClock = Stopwatch.StartNew();
+        var temperature = ZerkSense5.Performance.GpuTemperature.Read();
+        Console.WriteLine($"GPU temperature: {(temperature is double t ? $"{t:0.#} °C" : "not reported by the driver")} ({tempClock.Elapsed.TotalMilliseconds:0.0} ms)");
         return 0;
     }
 
@@ -845,6 +1139,28 @@ static class Diagnostics
         pad.Push(report);
         Check(seen != null && (seen[2 + 8] & 0x03) == 0x03, "A pass-through chord leaves the buttons to the game");
 
+        var configEntries = new List<ZerkSense5.GameConfig.ConfigEntry>();
+        ZerkSense5.GameConfig.ConfigReader.Lines("GameUserSettings.ini", "[ScalabilityGroups]\r\nsg.ShadowQuality=3\r\nsg.ResolutionQuality=100.000000\r\n[/Script/Engine.GameUserSettings]\r\nbUseVSync=False\r\nResolutionSizeX=2560\r\nResolutionSizeY=1440\r\nFullscreenMode=1\r\nFrameRateLimit=0.000000\r\n", "Unreal Engine", configEntries);
+        var unreal = ZerkSense5.GameConfig.ConfigMatcher.Match(configEntries).ToDictionary(s => s.Name);
+        Check(unreal.GetValueOrDefault("Shadows") is { Value: "Epic", Status: ZerkSense5.GameConfig.SettingStatus.Verified }
+              && unreal.GetValueOrDefault("Resolution")?.Value == "2560 × 1440" && unreal.GetValueOrDefault("Display mode")?.Value == "Borderless"
+              && unreal.GetValueOrDefault("Frame rate limit")?.Value == "Unlimited" && unreal.GetValueOrDefault("V-Sync")?.Value == "Off" && unreal.GetValueOrDefault("Render scale")?.Value == "100%",
+            "Unreal settings files are read as verified values");
+        configEntries.Clear();
+        ZerkSense5.GameConfig.ConfigReader.Xml("system.xml", "<rage><graphics><textureQuality value=\"kSettingLevel_Ultra\" /><motionBlur value=\"true\" /></graphics><video><screenWidth value=\"3440\" /><screenHeight value=\"1440\" /></video></rage>", "PCGamingWiki", configEntries);
+        var xml = ZerkSense5.GameConfig.ConfigMatcher.Match(configEntries).ToDictionary(s => s.Name);
+        Check(xml.GetValueOrDefault("Textures") is { Value: "Ultra", Status: ZerkSense5.GameConfig.SettingStatus.Inferred } && xml.GetValueOrDefault("Motion blur")?.Value == "On"
+              && xml.GetValueOrDefault("Resolution")?.Value == "3440 × 1440", "XML settings are matched by name and marked inferred");
+        configEntries.Clear();
+        ZerkSense5.GameConfig.ConfigReader.Json("settings.json", "{\"options\":[{\"name\":\"ShadowQuality\",\"value\":\"High\"},{\"name\":\"SubtitleSize\",\"value\":2}],\"Mouse\":{\"Sensitivity\":4}}", "PCGamingWiki", configEntries);
+        var json = ZerkSense5.GameConfig.ConfigMatcher.Match(configEntries);
+        Check(json.Count == 1 && json[0] is { Name: "Shadows", Value: "High" }, "JSON name/value settings are matched, unrelated options are ignored");
+        var resolved = ZerkSense5.GameConfig.ConfigReader.Resolve("{{p|localappdata}}\\Game\\Saved\\Config\\Windows\\", null).ToList();
+        Check(resolved.Count == 1 && resolved[0].Path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)) && !resolved[0].Registry
+              && ZerkSense5.GameConfig.ConfigReader.Resolve("{{P|game}}\\cfg", null).ToList().Count == 0
+              && ZerkSense5.GameConfig.ConfigReader.Resolve("{{P|hkcu}}\\Software\\Studio\\Game\\", null).Single().Registry,
+            "PCGamingWiki paths resolve to known folders and registry keys only");
+
         byte[] Idle()
         {
             var r = new byte[78];
@@ -1061,6 +1377,9 @@ static class Diagnostics
         LibraryTests(Check);
         InjectTests(Check);
         StoreTests(Check);
+        CommunityTests(Check);
+        PredictionTests(Check);
+        FakeServerTests(Check);
 
         Log.Info(failures == 0 ? "Self-test passed" : $"Self-test: {failures} failure(s)");
         return failures == 0 ? 0 : 1;

@@ -46,6 +46,7 @@ partial class MainViewModel
             _settingsSection = value;
             Notify();
             SyncPerfPreview();
+            if (value == 8) RefreshCommunity();
         }
     }
 

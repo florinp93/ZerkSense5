@@ -399,6 +399,13 @@
                                  IsChecked="{Binding PageIndex, Converter={StaticResource Option}, ConverterParameter=2}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource AccentButton}" Command="{Binding OpenKofi}" Padding="12,6" Margin="0,0,10,0"
+                            Background="#FF5E5B" Foreground="White" ToolTip="Support Zerk Sense 5 on Ko-fi (ko-fi.com/zerkiller)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xEB52;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="Support on Ko-fi" VerticalAlignment="Center" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Button>
                     <Button Style="{StaticResource GhostButton}" Command="{Binding OpenHub}" Padding="12,6" Margin="0,0,20,0"
                             ToolTip="Open Couch Mode: F11, or Create + Options (View + Menu on Xbox) while this window is in front">
                         <StackPanel Orientation="Horizontal">
@@ -752,6 +759,16 @@
                                     </Border>
                                 </Grid>
                             </Border>
+                            <Border Style="{StaticResource CardBorder}" Margin="0,20,0,0" Visibility="{Binding HasSelectedPrediction, Converter={StaticResource Visible}}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding SelectedPredictionTitle}" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="{Binding SelectedPredictionText}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding SelectedPredictionRange}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,0,0" />
+                                </Grid>
+                            </Border>
                             <Border Style="{StaticResource CardBorder}" Margin="0,20,0,0" Visibility="{Binding HasSelectedPerfRows, Converter={StaticResource Visible}}">
                                 <StackPanel>
                                     <TextBlock Text="Performance on this PC" Style="{StaticResource CardTitle}" />
@@ -773,6 +790,24 @@
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorder}" Margin="0,20,0,0" Visibility="{Binding HasSelectedSettings, Converter={StaticResource Visible}}">
+                                <StackPanel>
+                                    <TextBlock Text="Graphics settings" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="{Binding SelectedSettingsText}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                    <ItemsControl ItemsSource="{Binding SelectedSettings}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,6,0,0" ToolTip="{Binding Key}">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Name}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding StatusText}" Style="{StaticResource Hint}" HorizontalAlignment="Right" />
+                                                </Grid>
+                                            </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
@@ -1826,6 +1861,7 @@
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Connection and drivers" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=3}" />
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Mods" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=4}" />
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Updates" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=5}" />
+                    <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Community" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=8}" />
                     <RadioButton GroupName="set" Style="{StaticResource SettingsTab}" Content="Activity log" IsChecked="{Binding SettingsSection, Converter={StaticResource Option}, ConverterParameter=6}" />
                     <TextBlock Text="{Binding VersionText}" Style="{StaticResource Hint}" Margin="12,20,0,0" />
                 </StackPanel>
@@ -2328,6 +2364,132 @@
                                         </StackPanel>
                                         <Slider Grid.Column="1" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding PerfBackground}" Margin="16,0,0,0" />
                                         <TextBlock Grid.Column="2" Text="{Binding PerfBackgroundText}" Style="{StaticResource Value}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding SettingsSection, Converter={StaticResource OptionVisible}, ConverterParameter=8}">
+                        <StackPanel Width="720" HorizontalAlignment="Left">
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Text="Share your performance" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="{Binding CommunityStateText}" Style="{StaticResource Hint}" />
+                                    <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                               Text="Predictions and recommended settings come from what players with similar PCs measured. When sharing is on, each game session of 5 minutes or more can be sent: the game, your hardware models, the resolution, the game's graphics settings and the frame rate summary. Never your name, accounts, PC name, serial numbers, file paths or the games you own." />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="See an example of the exact data" Style="{StaticResource LinkButton}" Command="{Binding ShareExample}" Margin="0,0,18,0" />
+                                        <Button Content="Read the full explanation" Style="{StaticResource LinkButton}" Command="{Binding AskCommunity}" />
+                                    </StackPanel>
+                                    <Border Style="{StaticResource Divider}" />
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Share my performance with the community" Style="{StaticResource Label}" />
+                                            <TextBlock Text="Off unless you turn it on. Turning it off clears sessions that are waiting." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding CommunityOn}" />
+                                    </Grid>
+                                    <StackPanel Visibility="{Binding CommunityOn, Converter={StaticResource Visible}}">
+                                        <Grid Style="{StaticResource Row}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Send sessions without asking" Style="{StaticResource Label}" />
+                                                <TextBlock Text="On: each session is sent when the game closes. Off: it waits below until you send or discard it." Style="{StaticResource Hint}" />
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding CommunityAutoSend}" />
+                                        </Grid>
+                                        <Grid Style="{StaticResource Row}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Include graphics settings" Style="{StaticResource Label}" />
+                                                <TextBlock Text="Read from the game's config file. Recommendations need them; frame rate predictions work without." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding CommunityIncludeSettings}" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Show community predictions" Style="{StaticResource Label}" />
+                                            <TextBlock Text="Asks the server for frame rates measured on PCs like yours. Only your GPU model, CPU model, laptop or desktop and your play resolution are sent, without a token. Your games are matched on this PC." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding PredictionsStatus}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding CommunityPredictionsOn}" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding CommunityStatus}" Style="{StaticResource Hint}" Foreground="{StaticResource AccentLight}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                               Visibility="{Binding HasCommunityStatus, Converter={StaticResource Visible}}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}" Margin="0,14,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="Waiting for review" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Text="{Binding ShareQueueText}" Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <Button Content="Send all" Style="{StaticResource AccentButton}" Command="{Binding SendAllShares}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Visibility="{Binding HasShareQueue, Converter={StaticResource Visible}}" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding ShareQueue}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Line}" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Error}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="View data" Style="{StaticResource LinkButton}" Margin="0,0,14,0" CommandParameter="{Binding}"
+                                                                Command="{Binding DataContext.ViewShare, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                        <Button Content="Discard" Style="{StaticResource GhostButton}" Margin="0,0,8,0" CommandParameter="{Binding}"
+                                                                Command="{Binding DataContext.DiscardShare, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                        <Button Content="Send" Style="{StaticResource AccentButton}" CommandParameter="{Binding}"
+                                                                Command="{Binding DataContext.SendShare, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}" Margin="0,14,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Text="What you shared" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Text="{Binding ShareHistoryText}" Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <Button Content="Load list" Style="{StaticResource GhostButton}" Command="{Binding LoadShareHistory}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                IsEnabled="{Binding CanDeleteShared}" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding ShareHistory}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Line}" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding StatusText}" Style="{StaticResource Hint}" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" Content="Delete" Style="{StaticResource GhostButton}" VerticalAlignment="Center" CommandParameter="{Binding}"
+                                                            Command="{Binding DataContext.DeleteShare, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Border Style="{StaticResource Divider}" />
+                                    <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Delete everything I shared" Style="{StaticResource Label}" />
+                                            <TextBlock Text="Removes all your sessions from the server and the token that links them, and turns sharing off." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Delete everything" Style="{StaticResource GhostButton}" Command="{Binding DeleteAllShares}" IsEnabled="{Binding CanDeleteShared}" />
                                     </Grid>
                                 </StackPanel>
                             </Border>

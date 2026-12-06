@@ -25,7 +25,8 @@ sealed class App : Application
     string? _launched;
     bool _launchedSeen;
     long _launchedAt;
-    bool _exiting, _hintShown;
+    bool _exiting, _hintShown, _communityAsked, _setupOpen;
+    MainViewModel? _vm;
 
     readonly bool _demo;
     readonly string? _snapshots;
@@ -87,6 +88,7 @@ sealed class App : Application
         });
 
         var vm = new MainViewModel(_service, _games, () => ShowOverlay(_games.Current), perf);
+        _vm = vm;
         vm.SetupRequested += ShowSetup;
         vm.GameStarting += key =>
         {
@@ -120,7 +122,11 @@ sealed class App : Application
         if (!_demo) _padShortcut = new PadShortcut(() => _service.LastInput, () => _window?.IsActive == true || _games.Current != null, CouchShortcut);
         _tray.HubRequested += _hub.Open;
         vm.HubRequested += _hub.Open;
-        if (_recorder != null) _recorder.Saved += _hub.SessionsChanged;
+        if (_recorder != null)
+        {
+            _recorder.Saved += _hub.SessionsChanged;
+            _recorder.Saved += () => _ = OfferShareAsync(vm);
+        }
         _service.Changed += () => Dispatcher.BeginInvoke(() => _tray?.Update());
         _toast = new ToastWindow();
         _service.Changed += () => Dispatcher.BeginInvoke(NoticeChanges);
@@ -142,8 +148,37 @@ sealed class App : Application
         else if (!_service.Config.SkipSetupPrompt && SetupWindow.AnyMissing(_service.Config))
         {
             if (_startHidden) _tray.ShowInfo("Zerk Sense 5 needs a driver", "Open Zerk Sense 5 to install usbip-win2 and HidHide.");
-            else Dispatcher.BeginInvoke(ShowSetup, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            else
+            {
+                _setupOpen = true;
+                Dispatcher.BeginInvoke(ShowSetup, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            }
         }
+        if (_demo) return;
+        if (_couch) _communityAsked = true;
+        _ = Task.Delay(20000).ContinueWith(_ => vm.Community.SendQueuedAsync(), TaskScheduler.Default);
+        _ = Task.Delay(5000).ContinueWith(_ => vm.Predictions.RefreshAsync(), TaskScheduler.Default);
+    }
+
+    static async Task OfferShareAsync(MainViewModel vm)
+    {
+        try
+        {
+            await vm.Community.OfferLatestAsync();
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Session could not be offered for sharing: {e.Message}");
+        }
+    }
+
+    void AskCommunity()
+    {
+        if (_demo || _communityAsked || _setupOpen || _vm == null || _service.Config.CommunitySharing != CommunityChoice.Undecided) return;
+        _communityAsked = true;
+        var choice = CommunityWindow.Ask(_window, _vm.Community.PreviewAsync);
+        if (choice == CommunityChoice.Undecided) Log.Info("Community sharing: asked again next launch");
+        else _vm.SetCommunity(choice);
     }
 
     async Task SnapshotsAsync(MainViewModel vm, string dir)
@@ -212,12 +247,16 @@ sealed class App : Application
             vm.CloseGame.Execute(null);
             vm.OpenGame.Execute(vm.GameList.FirstOrDefault(g => g.Name.StartsWith("Sekiro")));
         }, settleMs: 5000);
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 9; i++)
         {
             int section = i;
             await Shot("settings-" + section, () => { vm.PageIndex = 2; vm.SettingsSection = section; });
         }
         await Shot("settings-7-full", () => { }, () => _window?.PerfSettingsPanel);
+        var consent = CommunityWindow.Create(vm.Community.PreviewAsync);
+        await Shot("community-prompt", consent.Show, () => consent.Content as FrameworkElement, 1500);
+        await Shot("community-example", consent.ShowExample, () => consent.Content as FrameworkElement, 3000);
+        consent.Close();
         await Shot("settings-7-bar", () => { vm.PerfLayout = 1; vm.PerfPosition = 1; vm.PerfPreset = 2; vm.PerfBackground = 20; });
         vm.PerfLayout = 0;
         vm.PerfPosition = 0;
@@ -319,7 +358,10 @@ sealed class App : Application
     void ShowSetup()
     {
         ShowWindow();
+        _setupOpen = true;
         new SetupWindow(_service.Config) { Owner = _window }.ShowDialog();
+        _setupOpen = false;
+        AskCommunity();
     }
 
     PadShortcut? _padShortcut;
@@ -336,6 +378,7 @@ sealed class App : Application
         _window.Show();
         if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
         _window.Activate();
+        if (!_communityAsked && !_demo) Dispatcher.BeginInvoke(AskCommunity, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     void ExitApp()

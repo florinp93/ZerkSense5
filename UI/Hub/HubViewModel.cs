@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Threading;
+using ZerkSense5.Community;
 using ZerkSense5.Games;
 
 namespace ZerkSense5.UI.Hub;
@@ -13,10 +14,9 @@ sealed class HubViewModel : Observable
     HubScreen _screen = HubScreen.Home;
     bool _railsStale;
     HubGame? _hero, _details;
-    int _filter, _sort, _view, _detailsTab, _perfTab, _settingsTab, _targetRes = 2, _targetFps = 2, _quality = 1, _homeEdit;
+    int _filter, _sort, _view, _detailsTab, _perfTab, _settingsTab, _homeEdit;
     string _search = "", _discoverQuery = "";
     HubSession? _session;
-    bool _upscaling = true, _frameGen, _rayTracing = true, _contribute, _autoSubmit, _includeSettings = true;
     int _volume = 64, _output;
 
     readonly LibraryStore? _shelf;
@@ -31,7 +31,7 @@ sealed class HubViewModel : Observable
         DiscoverGames = HubMock.Discover();
         Sessions = live ? [] : HubMock.Sessions(Games);
         Community = HubMock.Community();
-        Recommended = HubMock.Settings();
+        if (!live) ReadConfig = _ => Task.FromResult(HubMock.Settings());
         Hardware = live ? [] : HubMock.Hardware();
         _hero = Games.FirstOrDefault();
         _session = Sessions.FirstOrDefault();
@@ -50,6 +50,7 @@ sealed class HubViewModel : Observable
         desktop.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.BatteryText)) Notify(nameof(TopBattery));
+            if (e.PropertyName is null or nameof(MainViewModel.ShareQueue) or nameof(MainViewModel.CommunityOn) or nameof(MainViewModel.CommunityStateText)) CommunityChanged();
         };
         _clock.Tick += (_, _) => Notify(nameof(Clock));
         _clock.Start();
@@ -87,6 +88,7 @@ sealed class HubViewModel : Observable
         NotifyLibrary();
         Notify(nameof(FilterLabels));
         ApplyMeasured();
+        ApplyPredictions();
         LibraryChanged?.Invoke();
     }
 
@@ -185,7 +187,6 @@ sealed class HubViewModel : Observable
         Notify(nameof(DetailsHasSessions));
     }
     public List<CommunityResult> Community { get; }
-    public List<HubSetting> Recommended { get; }
     List<HubSpec> _hardware = [];
 
     public List<HubSpec> Hardware
@@ -258,6 +259,17 @@ sealed class HubViewModel : Observable
             if (!byKey.TryGetValue(game.Key, out var runs)) game.SetMeasured(0, 0, 0, 0);
             else game.SetMeasured(runs.Average(r => r.Avg), runs.Min(r => r.Low1), runs[0].Avg, runs.Count);
         }
+    }
+
+    public Func<HubGame, Prediction?>? PredictionFor { get; set; }
+
+    public void ApplyPredictions()
+    {
+        if (!Live || PredictionFor == null) return;
+        var predictions = Desktop.Predictions;
+        string? resolution = predictions.Loaded ? predictions.Resolution : null;
+        foreach (var game in Games)
+            game.SetPrediction(resolution != null && !game.IsEmulated ? PredictionFor(game) : null, game.IsEmulated ? null : resolution);
     }
 
     public IEnumerable<HubSession> DetailsSessions => _details == null ? [] : Sessions.Where(s => string.Equals(s.Game.Key, _details.Key, StringComparison.OrdinalIgnoreCase));
@@ -411,16 +423,42 @@ sealed class HubViewModel : Observable
         }
     }
 
-    public int TargetRes { get => _targetRes; set { _targetRes = value; Notify(); } }
-    public int TargetFps { get => _targetFps; set { _targetFps = value; Notify(); } }
-    public int Quality { get => _quality; set { _quality = value; Notify(); } }
-    public bool Upscaling { get => _upscaling; set { _upscaling = value; Notify(); } }
-    public bool FrameGen { get => _frameGen; set { _frameGen = value; Notify(); } }
-    public bool RayTracing { get => _rayTracing; set { _rayTracing = value; Notify(); } }
-    public bool Contribute { get => _contribute; set { _contribute = value; Notify(); Notify(nameof(ContributeText)); } }
-    public bool AutoSubmit { get => _autoSubmit; set { _autoSubmit = value; Notify(); } }
-    public bool IncludeSettings { get => _includeSettings; set { _includeSettings = value; Notify(); } }
-    public string ContributeText => _contribute ? "On · sessions wait for your review before they are sent" : "Off · nothing leaves this PC";
+    public int TargetRes { get => Desktop.PlayResolution; set { Desktop.PlayResolution = value; Notify(); } }
+    public int TargetFps { get => Desktop.PlayFrameRate; set { Desktop.PlayFrameRate = value; Notify(); } }
+    public int Quality { get => Desktop.PlayQuality; set { Desktop.PlayQuality = value; Notify(); } }
+    public bool Upscaling { get => Desktop.PlayUpscaling; set { Desktop.PlayUpscaling = value; Notify(); } }
+    public bool FrameGen { get => Desktop.PlayFrameGen; set { Desktop.PlayFrameGen = value; Notify(); } }
+    public bool RayTracing { get => Desktop.PlayRayTracing; set { Desktop.PlayRayTracing = value; Notify(); } }
+    public event Action? CommunityAsked, CommunityTurnedOff;
+
+    public bool Contribute
+    {
+        get => Desktop.CommunityOn;
+        set
+        {
+            if (value == Desktop.CommunityOn) return;
+            if (value) CommunityAsked?.Invoke();
+            else
+            {
+                Desktop.SetCommunity(CommunityChoice.Declined);
+                if (Desktop.Community.HasShared) CommunityTurnedOff?.Invoke();
+            }
+            CommunityChanged();
+        }
+    }
+
+    public bool AutoSubmit { get => Desktop.CommunityAutoSend; set { Desktop.CommunityAutoSend = value; Notify(); Notify(nameof(ContributeText)); } }
+    public bool IncludeSettings { get => Desktop.CommunityIncludeSettings; set { Desktop.CommunityIncludeSettings = value; Notify(); } }
+    public bool ShowPredictions { get => Desktop.CommunityPredictionsOn; set { Desktop.CommunityPredictionsOn = value; Notify(); } }
+    public string ContributeText => Desktop.CommunityStateText;
+    public string ShareQueueValue => Desktop.ShareQueue.Count switch { 0 => "Nothing waiting", 1 => "1 session", var n => $"{n} sessions" };
+
+    public void CommunityChanged()
+    {
+        Notify(nameof(Contribute));
+        Notify(nameof(ContributeText));
+        Notify(nameof(ShareQueueValue));
+    }
 
     public bool ReducedMotion { get => Desktop.CouchReducedMotion; set { Desktop.CouchReducedMotion = value; Notify(); } }
     public bool AdaptiveAccent { get => Desktop.CouchAdaptiveAccent; set { Desktop.CouchAdaptiveAccent = value; Notify(); } }
@@ -465,6 +503,7 @@ sealed class HubViewModel : Observable
     public Action? OpenCouch { get; set; }
     public Func<HubGame, Task<InjectionCheck?>>? InjectCheck { get; set; }
     public Func<HubGame, bool?>? InjectSetting { get; set; }
+    public Func<HubGame, Task<HubGameConfig>>? ReadConfig { get; set; }
     public Action<HubGame, bool?>? SetInject { get; set; }
 
     public double ArtChoiceWidth { get; private set; } = 180;

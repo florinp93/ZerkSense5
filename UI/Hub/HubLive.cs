@@ -44,6 +44,7 @@ sealed class HubLive
         _menu = new InGameMenu(_vm, menu => client.Send(HubPipe.OverlayMenu, menu == null ? null : HubPipe.ToNode(menu)));
         _window.InGameMenu = _menu;
         _vm.InjectCheck = CheckAsync;
+        _vm.ReadConfig = ReadConfigAsync;
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(HubViewModel.Screen) && _vm.Screen == HubScreen.Performance) LoadSessions();
@@ -70,8 +71,15 @@ sealed class HubLive
             _rebuilding = true;
             Application.Current.Dispatcher.BeginInvoke(Rebuild, System.Windows.Threading.DispatcherPriority.Background);
         };
+        _vm.PredictionFor = g =>
+        {
+            var pcgw = _games.ExistingProfile(g.Key)?.PcgwPage == PcgwClient.NoPage ? null : _games.Pcgw.Cached(g.Key);
+            return _desktop.Predictions.For(g.SteamAppId, pcgw);
+        };
+        _desktop.Predictions.Changed += () => Application.Current.Dispatcher.BeginInvoke(_vm.ApplyPredictions);
         Rebuild();
         LoadSessions();
+        _ = _desktop.Predictions.RefreshAsync();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
@@ -86,6 +94,18 @@ sealed class HubLive
         var library = LibraryFor(game);
         var pcgw = _games.Pcgw.Cached(game.Key);
         return await Task.Run(() => InjectionSafety.Check(library?.InstallDir, pcgw, game.Key));
+    }
+
+    Task<HubGameConfig> ReadConfigAsync(HubGame game)
+    {
+        if (Emulators.IsRom(game.Key) || !game.Installed) return Task.FromResult(HubGameConfig.Empty);
+        var library = LibraryFor(game);
+        var pcgw = _games.Pcgw.Cached(game.Key);
+        return Task.Run(() =>
+        {
+            var report = ZerkSense5.GameConfig.ConfigReader.Read(library?.InstallDir, pcgw);
+            return new HubGameConfig(report, ZerkSense5.GameConfig.SystemRequirements.Format(pcgw?.Requirements, "min"), ZerkSense5.GameConfig.SystemRequirements.Format(pcgw?.Requirements, "rec"));
+        });
     }
 
     async void SetInject(HubGame game, bool? value)
@@ -195,6 +215,7 @@ sealed class HubLive
         {
             live._window.BringToFront();
             client.Send(HubPipe.Ready);
+            if (!overlay && live._cfg.CommunitySharing == CommunityChoice.Undecided) live._window.AskCommunity();
         };
         if (overlay) live._window.ToggleOverlay();
         else live._window.Show();

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ZerkSense5.Community;
 using ZerkSense5.Games;
 
 namespace ZerkSense5.UI.Hub;
@@ -186,33 +187,59 @@ sealed class HubGame : Observable
     public void SetMeasured(double average, double low, double last, int count)
     {
         _measured = count > 0 ? (average, low, last, count) : null;
+        NotifyPerformance();
+    }
+
+    Prediction? _prediction;
+    string? _predictionFor;
+
+    public void SetPrediction(Prediction? prediction, string? resolution)
+    {
+        if (_prediction == prediction && _predictionFor == resolution) return;
+        _prediction = prediction;
+        _predictionFor = resolution;
+        NotifyPerformance();
+    }
+
+    void NotifyPerformance()
+    {
         foreach (var name in new[] { nameof(PerformanceText), nameof(HasPrediction), nameof(ExpectedText), nameof(ExpectedDetail), nameof(PerformanceTitle), nameof(PerformanceNote), nameof(BarFill), nameof(BarRest) })
             Notify(name);
     }
 
     public string PerformanceText => _measured is { } m ? $"Last run {m.Last:0} fps"
         : LastFps is double fps ? $"Last run {fps:0} fps"
+        : _prediction is { } p ? $"Expected {p.Range}"
         : Expected is { } e ? $"Expected {e.Low}-{e.High} fps"
         : "No sessions yet";
 
-    public bool HasPrediction => _measured != null || Expected != null;
+    public bool HasPrediction => _measured != null || _prediction != null || Expected != null;
 
-    public string PerformanceTitle => _measured != null ? "Measured on this PC" : "Expected on your PC · 1440p High";
+    public string PerformanceTitle => _measured != null ? "Measured on this PC"
+        : _predictionFor != null ? $"Expected on your PC · {_predictionFor}"
+        : "Expected on your PC · 1440p High";
 
     public string ExpectedText => _measured is { } m ? $"{m.Average:0} fps"
-        : Expected is { } e ? $"{e.Low}-{e.High} fps" : "No sessions yet";
+        : _prediction is { } p ? p.Range
+        : Expected is { } e ? $"{e.Low}-{e.High} fps"
+        : _predictionFor != null ? "No reliable prediction"
+        : "No sessions yet";
 
     public string ExpectedDetail => _measured is { } m
         ? $"Average over {m.Count} session{(m.Count == 1 ? "" : "s")} · last run {m.Last:0} fps · 1% low {m.Low:0} fps"
+        : _prediction is { } p ? p.Detail
         : Expected is { } e
         ? $"Typically {e.Typical} fps at 1440p High · {Contributors} players with similar PCs · {Confidence} confidence"
+        : _predictionFor != null ? $"{CommunityPredictions.None} Play it with Zerk Sense 5 running and its frame rate is measured here."
         : "Play it with Zerk Sense 5 running and its frame rate is measured here.";
 
     public string PerformanceNote => _measured != null
         ? "Measured by Zerk Sense 5 while you played. Loading screens and time in other windows are left out."
+        : _prediction != null
+        ? "From sessions players shared with the community, not from this PC. Publisher system requirements are listed under Information and are never turned into frame rates."
         : "Measured by players. Publisher system requirements are listed under Information and are never turned into frame rates.";
 
-    double BarFps => _measured?.Average ?? Expected?.Typical ?? 0;
+    double BarFps => _measured?.Average ?? _prediction?.Typical ?? Expected?.Typical ?? 0;
     public GridLength BarFill => new(Math.Clamp((BarFps - 30) / 114, 0, 1), GridUnitType.Star);
     public GridLength BarRest => new(1 - Math.Clamp((BarFps - 30) / 114, 0, 1), GridUnitType.Star);
 
@@ -337,9 +364,9 @@ sealed record HubSession(HubGame Game, DateTime When, TimeSpan Length, double Av
 
 sealed record CommunityResult(string Gpu, string Cpu, string Resolution, string Preset, string Upscaler, string FrameGen, int Fps, int Low, int Sessions, string Match);
 
-sealed record HubSetting(string Name, string Current, string Recommended, string Status)
+sealed record HubGameConfig(ZerkSense5.GameConfig.ConfigReport Report, string Minimum, string Recommended)
 {
-    public bool Changes => Current != Recommended;
+    public static readonly HubGameConfig Empty = new(ZerkSense5.GameConfig.ConfigReport.Empty, "", "");
 }
 
 sealed record HubSpec(string Icon, string Title, string Value, string Detail);
