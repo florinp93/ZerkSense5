@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.13.0-beta.1] - 2026-12-06
 
 ### Added
 - Game pages show the graphics settings each game is using, read from its own settings files. Locations come from PCGamingWiki, with Unreal Engine, Unity and Source games also found from the game's folder. Each value is marked Verified (a known engine format), Inferred or Uncertain (matched by name). Files are only read, never changed. In Couch Mode the tab is now called Graphics settings; the window shows them on the game page.
