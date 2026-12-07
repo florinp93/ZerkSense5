@@ -36,7 +36,15 @@ partial class MainViewModel
 
     public string PredictionsStatus => _cfg.CommunityPredictions ? Predictions.Status : "Predictions are off. Nothing is requested from the community server.";
 
-    Prediction? SelectedPrediction => _selected == null || !Predictions.Loaded ? null : Predictions.For(_selected.SteamAppId ?? _games.Library.FirstOrDefault(g => g.Key == _selected.Key)?.SteamAppId, _selectedPcgw);
+    Prediction? SelectedPrediction
+    {
+        get
+        {
+            if (_selected == null || !Predictions.Loaded) return null;
+            var library = _games.Library.FirstOrDefault(g => g.Key == _selected.Key);
+            return Predictions.For(_selected.SteamAppId ?? library?.SteamAppId, _selectedPcgw, CommunityShare.PortId(library, _selectedPcgw));
+        }
+    }
 
     public bool HasSelectedPrediction => Predictions.Loaded && _selected != null && _games.Library.FirstOrDefault(g => g.Key == _selected.Key)?.Rom == null;
 

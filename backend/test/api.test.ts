@@ -353,3 +353,26 @@ test("hardware classes are rough spec estimates grouped in 12% steps", async () 
   assert.deepEqual(rows.map((r) => [r.name, r.perf_class]), [["GeForce RTX 4070", g("GeForce RTX 4070")], ["Mystery CPU", null]]);
   assert.equal(await classify(env.DB), 0, "unchanged classes are not written again");
 });
+
+test("ports get their own release and never take over the official game", async () => {
+  const { call, env, nextIp } = setup();
+  const resolve = async (ids: Record<string, string>, title?: string) => call("POST", "/v1/releases/resolve", { items: [{ ids, title }] });
+  const port = (await resolve({ port: "Grand Theft Auto VI" }, "Grand Theft Auto VI (PC port)")).body.results[0];
+  assert.match(port.release, /^r_/);
+  assert.equal(port.title, "Grand Theft Auto VI (PC port)");
+  const stored = await env.DB.prepare("SELECT kind, port FROM releases WHERE id = ?1").bind(port.release).first<{ kind: string; port: number }>();
+  assert.deepEqual([stored?.kind, stored?.port], ["native", 1]);
+  assert.equal((await resolve({ port: "Grand Theft Auto VI" })).body.results[0].release, port.release);
+  assert.equal((await resolve({ port: "Grand Theft Auto VI", pcgw: "Grand Theft Auto VI" }, "x")).status, 422);
+
+  await env.DB.prepare("INSERT INTO release_ids (provider, value, release_id) VALUES ('pcgw', 'Grand Theft Auto VI', ?1)").bind(port.release).run();
+  assert.equal((await resolve({ pcgw: "Grand Theft Auto VI" })).body.results[0].release, port.release, "older apps that only know the page land on the port");
+  const official = (await resolve({ steam: "3240220", pcgw: "Grand Theft Auto VI" }, "Grand Theft Auto VI")).body.results[0].release;
+  assert.notEqual(official, port.release, "a store copy gets the official release");
+  assert.equal((await resolve({ steam: "3240220" })).body.results[0].release, official);
+
+  nextIp();
+  const token = (await call("POST", "/v1/contributor/token")).body.token;
+  const sent = await call("POST", "/v1/sessions", session(port.release, "portsession01"), token);
+  assert.equal(sent.status, 201);
+});

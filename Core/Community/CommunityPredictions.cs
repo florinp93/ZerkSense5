@@ -116,10 +116,11 @@ sealed class CommunityPredictions
             n["confidence"]?.GetValue<string>() ?? "", n["settings"]?["preset"]?.GetValue<string>(), n["settings"]?["upscaler"]?.GetValue<string>());
     }
 
-    public Prediction? For(int? steamAppId, PcgwInfo? pcgw)
+    public Prediction? For(int? steamAppId, PcgwInfo? pcgw, string? port = null)
     {
         var map = _byId;
         if (map.Count == 0) return null;
+        if (port != null) return map.GetValueOrDefault($"port:{port}");
         int? steam = steamAppId ?? pcgw?.SteamAppId;
         if (steam is int id && map.TryGetValue($"steam:{id}", out var bySteam)) return bySteam;
         if (pcgw?.GogId is { Length: > 0 } gog && map.TryGetValue($"gog:{gog}", out var byGog)) return byGog;

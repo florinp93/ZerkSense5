@@ -22,7 +22,7 @@ For each shared game session of 5 minutes or more:
 
 | Part | Fields |
 | --- | --- |
-| Game | Steam app id, GOG id or PCGamingWiki page, the title, the game's version number |
+| Game | Steam app id, GOG id or PCGamingWiki page, the title, the game's version number; for a recompiled or fan PC port only the name of the game it ports |
 | Hardware | CPU model, cores, threads, GPU model, GPU PCI device id (for example `10de:2705`), video memory, laptop or desktop, memory size and speed, Windows version and build, graphics driver version |
 | Display | the resolution the game ran at, the screen's refresh rate |
 | Graphics | the graphics API; unless you turn it off, the graphics settings read from the game's config file (preset, upscaler, frame generation, ray tracing, textures, shadows and similar), each marked verified or inferred |

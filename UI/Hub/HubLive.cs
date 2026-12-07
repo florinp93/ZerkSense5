@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ZerkSense5.Community;
 using ZerkSense5.Games;
 using ZerkSense5.Hub;
 
@@ -74,7 +75,7 @@ sealed class HubLive
         _vm.PredictionFor = g =>
         {
             var pcgw = _games.ExistingProfile(g.Key)?.PcgwPage == PcgwClient.NoPage ? null : _games.Pcgw.Cached(g.Key);
-            return _desktop.Predictions.For(g.SteamAppId, pcgw);
+            return _desktop.Predictions.For(g.SteamAppId, pcgw, CommunityShare.PortId(LibraryFor(g), pcgw));
         };
         _desktop.Predictions.Changed += () => Application.Current.Dispatcher.BeginInvoke(_vm.ApplyPredictions);
         Rebuild();

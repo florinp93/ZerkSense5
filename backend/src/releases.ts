@@ -10,13 +10,17 @@ const providers: Record<string, RegExp> = {
   pcgw: /^[^\u0000-\u001f]{1,200}$/,
   serial: /^[A-Z]{2,6}-?\d{3,6}$/,
   rom: /^[a-z0-9]{2,10}:[0-9a-f]{40}$/,
+  port: /^[^\u0000-\u001f]{1,120}$/,
 };
+
+const stores = ["steam", "gog", "epic"];
 
 interface ResolveItem {
   ids: Record<string, string>;
   title: string | null;
   platform: string;
   kind: "native" | "emulated";
+  port: boolean;
 }
 
 function parseItem(value: unknown, index: number): ResolveItem {
@@ -33,12 +37,15 @@ function parseItem(value: unknown, index: number): ResolveItem {
     ids[provider] = v;
   }
   if (Object.keys(ids).length === 0) throw new HttpError(422, "invalid_release", `${field}.ids: needs at least one id`);
+  if (ids.port !== undefined && Object.keys(ids).length > 1) throw new HttpError(422, "invalid_release", `${field}.ids.port: a port is identified by its port id alone`);
   const platform = typeof item.platform === "string" ? item.platform : "pc";
   if (!/^[a-z0-9]{2,10}$/.test(platform)) throw new HttpError(422, "invalid_release", `${field}.platform: unexpected format`);
   const title = typeof item.title === "string" ? item.title.trim().replace(/\s+/g, " ") : null;
   if (title !== null && (title.length === 0 || title.length > 120 || /[\u0000-\u001f]/.test(title)))
     throw new HttpError(422, "invalid_release", `${field}.title: must be 1-120 characters`);
-  return { ids, title, platform, kind: platform === "pc" && !ids.serial && !ids.rom ? "native" : "emulated" };
+  const port = ids.port !== undefined;
+  if (port && platform !== "pc") throw new HttpError(422, "invalid_release", `${field}.platform: a port runs on pc`);
+  return { ids, title, platform, kind: platform === "pc" && !ids.serial && !ids.rom ? "native" : "emulated", port };
 }
 
 export async function resolveReleases(request: Request, env: Env): Promise<Response> {
@@ -51,11 +58,14 @@ export async function resolveReleases(request: Request, env: Env): Promise<Respo
   for (const item of items) {
     const pairs = Object.entries(item.ids);
     let release: { id: string; title: string } | null = null;
+    const store = stores.some((s) => item.ids[s] !== undefined);
     for (const [provider, value] of pairs) {
-      release = await env.DB.prepare(
-        "SELECT r.id, r.title FROM release_ids i JOIN releases r ON r.id = i.release_id WHERE i.provider = ?1 AND i.value = ?2",
-      ).bind(provider, value).first<{ id: string; title: string }>();
-      if (release) break;
+      const found = await env.DB.prepare(
+        "SELECT r.id, r.title, r.port FROM release_ids i JOIN releases r ON r.id = i.release_id WHERE i.provider = ?1 AND i.value = ?2",
+      ).bind(provider, value).first<{ id: string; title: string; port: number }>();
+      if (!found || (found.port === 1 && !item.port && store)) continue;
+      release = { id: found.id, title: found.title };
+      break;
     }
     if (!release && item.title) {
       await take(env, "release", ip, LIMITS.releasesPerIp);
@@ -64,8 +74,8 @@ export async function resolveReleases(request: Request, env: Env): Promise<Respo
       const at = now();
       await env.DB.batch([
         env.DB.prepare("INSERT INTO games (id, title, created_at) VALUES (?1, ?2, ?3)").bind(gameId, item.title, at),
-        env.DB.prepare("INSERT INTO releases (id, game_id, title, platform, kind, pcgw_page, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
-          .bind(releaseId, gameId, item.title, item.platform, item.kind, item.ids.pcgw ?? null, at),
+        env.DB.prepare("INSERT INTO releases (id, game_id, title, platform, kind, port, pcgw_page, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
+          .bind(releaseId, gameId, item.title, item.platform, item.kind, item.port ? 1 : 0, item.ids.pcgw ?? null, at),
       ]);
       release = { id: releaseId, title: item.title };
     }

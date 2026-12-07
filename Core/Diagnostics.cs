@@ -574,6 +574,25 @@ static class Diagnostics
         }
     }
 
+    static void PortTests(Action<bool, string> check)
+    {
+        var unreleased = new PcgwInfo { Page = "Grand Theft Auto VI", Released = "TBA" };
+        var released = new PcgwInfo { Page = "Grand Theft Auto V", Released = "April 14, 2015", SteamAppId = 271590 };
+        var folder = new LibraryGame("dir:gta6", "Grand Theft Auto VI", "Games folder", null, @"C:\Games\GTA6");
+        check(Community.CommunityShare.PortId(folder, unreleased) == "Grand Theft Auto VI", "A local game not out on Windows yet is filed as a PC port");
+        check(Community.CommunityShare.PortId(folder with { Source = "Steam", SteamAppId = 3240220 }, unreleased) == null, "A store copy is never filed as a port");
+        check(Community.CommunityShare.PortId(new LibraryGame("dir:gta5", "Grand Theft Auto V", "Games folder", null, @"C:\Games\GTA5"), released) == null, "A local copy of a game released on Windows is the official game");
+        check(Community.CommunityShare.PortId(new LibraryGame("exe:x", "Hell's Gate", "Added manually", null, @"C:\Games\hells-gate-recomp", @"C:\Games\hells-gate-recomp\game.exe"), null) == "Hell's Gate", "A game in a recomp folder is filed as a PC port");
+        var predictions = new Community.CommunityPredictions(new Config(), Path.GetTempPath());
+        predictions.Apply(System.Text.Json.Nodes.JsonNode.Parse("""
+            {"releases":[
+              {"release":"r_o","title":"Official","ids":{"pcgw":["Grand Theft Auto VI"]},"tier":1,"label":"Measured on matching hardware","fps":{"p25":90,"p50":95,"p75":99},"p1Low":{"p50":70},"sessions":6,"contributors":3,"newest":"2027-01","confidence":"medium"},
+              {"release":"r_p","title":"Port","ids":{"port":["Grand Theft Auto VI"]},"tier":1,"label":"Measured on matching hardware","fps":{"p25":40,"p50":45,"p75":50},"p1Low":{"p50":30},"sessions":5,"contributors":3,"newest":"2027-01","confidence":"medium"}
+            ]}
+            """)!);
+        check(predictions.For(null, unreleased, "Grand Theft Auto VI")?.Release == "r_p" && predictions.For(null, unreleased)?.Release == "r_o", "Ports and the official game get their own predictions");
+    }
+
     static void PredictionTests(Action<bool, string> check)
     {
         var predictions = new Community.CommunityPredictions(new Config(), Path.GetTempPath());
@@ -1379,6 +1398,7 @@ static class Diagnostics
         StoreTests(Check);
         CommunityTests(Check);
         PredictionTests(Check);
+        PortTests(Check);
         FakeServerTests(Check);
 
         Log.Info(failures == 0 ? "Self-test passed" : $"Self-test: {failures} failure(s)");

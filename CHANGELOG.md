@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Recompiled and fan PC ports are shared as their own game, apart from the official release, so their frame rates never mix into the official game's predictions. A game counts as a port when it has no store id and its folder or name says recomp, or when PCGamingWiki lists no Windows release for it yet.
+
 ## [0.13.0-beta.1] - 2026-12-06
 
 ### Added

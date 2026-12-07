@@ -70,8 +70,30 @@ sealed class CommunityShare
         return (Pretty(payload), null);
     }
 
+    static readonly HashSet<string> LocalSources = new(StringComparer.OrdinalIgnoreCase) { "Fullscreen app", "Games folder", "Added manually" };
+
+    public static string? PortId(LibraryGame? game, PcgwInfo? pcgw)
+    {
+        if (game == null || game.Rom != null || game.SteamAppId != null || !LocalSources.Contains(game.Source)) return null;
+        string names = $"{game.Name} {Path.GetFileName(game.InstallDir.TrimEnd('\\'))} {Path.GetFileName(game.Exe ?? "")}";
+        bool named = Regex.IsMatch(names, "recomp", RegexOptions.IgnoreCase);
+        if (!named && (pcgw == null || OnWindows(pcgw))) return null;
+        string id = Regex.Replace(pcgw?.Page is { Length: > 0 } page ? page : game.Name, @"\s+", " ").Trim();
+        if (id.Length > 100) id = id[..100];
+        return id.Length > 0 ? id : null;
+    }
+
+    internal static bool OnWindows(PcgwInfo pcgw)
+    {
+        if (string.IsNullOrWhiteSpace(pcgw.Released)) return pcgw.SteamAppId != null || pcgw.GogId != null;
+        if (DateTime.TryParse(pcgw.Released, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return date.Date <= DateTime.Today;
+        return MetadataCache.Year(pcgw.Released) is int year && year < DateTime.Today.Year;
+    }
+
     static JsonObject? Lookup(LibraryGame game, PcgwInfo? pcgw)
     {
+        if (PortId(game, pcgw) is { } port)
+            return new JsonObject { ["ids"] = new JsonObject { ["port"] = port }, ["title"] = $"{port} (PC port)", ["platform"] = "pc" };
         var ids = new JsonObject();
         if ((game.SteamAppId ?? pcgw?.SteamAppId) is int steam) ids["steam"] = steam.ToString(CultureInfo.InvariantCulture);
         if (pcgw?.GogId is { } gog && Regex.IsMatch(gog, @"^\d{1,12}$")) ids["gog"] = gog;
@@ -226,6 +248,7 @@ sealed class CommunityShare
         if (lookup["ids"]?["steam"]?.GetValue<string>() is { } steam) parts.Add($"Steam app {steam}");
         if (lookup["ids"]?["gog"]?.GetValue<string>() is { } gog) parts.Add($"GOG id {gog}");
         if (lookup["ids"]?["pcgw"]?.GetValue<string>() is { } page) parts.Add($"PCGamingWiki page {page}");
+        if (lookup["ids"]?["port"]?.GetValue<string>() is { } port) parts.Add($"a PC port of {port}, kept apart from the official game");
         return string.Join(", ", parts);
     }
 
