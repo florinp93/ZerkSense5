@@ -81,6 +81,8 @@ sealed class HubInput : IDisposable
     public InputMode Mode => _mode;
     public bool Active { get; set; } = true;
 
+    public PadPointer? Pointer { get; set; }
+
     public void SetMode(InputMode mode)
     {
         if (_mode == mode) return;
@@ -170,11 +172,14 @@ sealed class HubInput : IDisposable
         Emit(nav, mode);
     }
 
-    void Directions(Repeats r, double x, double y, int hatX, int hatY, InputMode mode, long now, double rightY)
+    void Directions(Repeats r, double x, double y, int hatX, int hatY, InputMode mode, long now, double rightX, double rightY)
     {
         bool up = hatY < 0, down = hatY > 0, left = hatX < 0, right = hatX > 0;
+        var pointer = Active ? Pointer : null;
+        bool pointing = pointer is { Active: true };
+        if (pointing) pointer!.Stick(x, y, rightX, rightY);
         double magnitude = Math.Sqrt(x * x + y * y);
-        if (magnitude > StickDeadzone)
+        if (!pointing && magnitude > StickDeadzone)
         {
             if (Math.Abs(x) > Math.Abs(y) * 1.1) { left |= x < 0; right |= x > 0; }
             else if (Math.Abs(y) > Math.Abs(x) * 1.1) { up |= y < 0; down |= y > 0; }
@@ -183,7 +188,7 @@ sealed class HubInput : IDisposable
         Track(r, Nav.Down, down, mode, now);
         Track(r, Nav.Left, left, mode, now);
         Track(r, Nav.Right, right, mode, now);
-        if (Math.Abs(rightY) > 0.25 && Active) _dispatcher.BeginInvoke(() => Scrolled?.Invoke(rightY));
+        if (!pointing && Math.Abs(rightY) > 0.25 && Active) _dispatcher.BeginInvoke(() => Scrolled?.Invoke(rightY));
     }
 
     void PollXInput()
@@ -211,13 +216,13 @@ sealed class HubInput : IDisposable
                 continue;
             }
             if (!Pads.Simulated) Pads.Reading = new XboxReading(s.Buttons, s.LeftTrigger, s.RightTrigger, s.LX, s.LY, s.RX, s.RY);
-            if (s.Packet != lastPacket || _xboxKeys.Held.Count > 0)
+            if (s.Packet != lastPacket || _xboxKeys.Held.Count > 0 || Pointer is { Active: true })
             {
                 lastPacket = s.Packet;
                 ushort b = s.Buttons;
                 int hatX = (b & 0x0004) != 0 ? -1 : (b & 0x0008) != 0 ? 1 : 0;
                 int hatY = (b & 0x0001) != 0 ? -1 : (b & 0x0002) != 0 ? 1 : 0;
-                Directions(_xboxKeys, s.LX / 32768.0, -s.LY / 32768.0, hatX, hatY, InputMode.Xbox, now, -s.RY / 32768.0);
+                Directions(_xboxKeys, s.LX / 32768.0, -s.LY / 32768.0, hatX, hatY, InputMode.Xbox, now, s.RX / 32768.0, -s.RY / 32768.0);
                 Track(_xboxKeys, Nav.Accept, (b & 0x1000) != 0, InputMode.Xbox, now);
                 Track(_xboxKeys, Nav.Back, (b & 0x2000) != 0, InputMode.Xbox, now);
                 Track(_xboxKeys, Nav.Tertiary, (b & 0x4000) != 0, InputMode.Xbox, now);
@@ -295,6 +300,36 @@ sealed class HubInput : IDisposable
         });
     }
 
+    const int TouchpadWidth = 1920;
+    const double TouchSpeed = 1.3;
+    int _touchId = -1, _touchX, _touchY;
+    bool _touchClick;
+
+    void Touchpad(byte[] r, int t, bool click)
+    {
+        var pointer = Active ? Pointer : null;
+        bool one = (r[t] & 0x80) == 0, two = (r[t + 4] & 0x80) == 0;
+        int id = r[t] & 0x7F;
+        int x = r[t + 1] | (r[t + 2] & 0x0F) << 8, y = r[t + 2] >> 4 | r[t + 3] << 4;
+        if (pointer is { Active: true })
+        {
+            if (one && id == _touchId)
+            {
+                int dx = x - _touchX, dy = y - _touchY;
+                if (two) pointer.Scroll(dy * 2.0);
+                else if (!click) pointer.Nudge(dx * TouchSpeed, dy * TouchSpeed);
+            }
+            if (click && !_touchClick) pointer.Click(right: (one ? x : _touchX) >= TouchpadWidth / 2);
+        }
+        _touchId = one ? id : -1;
+        if (one)
+        {
+            _touchX = x;
+            _touchY = y;
+        }
+        _touchClick = click;
+    }
+
     void ReadDualSense()
     {
         string? lastProblem = null;
@@ -359,7 +394,7 @@ sealed class HubInput : IDisposable
                 int hat = b0 & 0x0F;
                 int hatX = hat is 5 or 6 or 7 ? -1 : hat is 1 or 2 or 3 ? 1 : 0;
                 int hatY = hat is 7 or 0 or 1 ? -1 : hat is 3 or 4 or 5 ? 1 : 0;
-                Directions(_padKeys, (report[o] - 128) / 128.0, (report[o + 1] - 128) / 128.0, hatX, hatY, InputMode.PlayStation, now, (report[o + 3] - 128) / 128.0);
+                Directions(_padKeys, (report[o] - 128) / 128.0, (report[o + 1] - 128) / 128.0, hatX, hatY, InputMode.PlayStation, now, (report[o + 2] - 128) / 128.0, (report[o + 3] - 128) / 128.0);
                 Track(_padKeys, Nav.Tertiary, (b0 & 0x10) != 0, InputMode.PlayStation, now);
                 Track(_padKeys, Nav.Accept, (b0 & 0x20) != 0, InputMode.PlayStation, now);
                 Track(_padKeys, Nav.Back, (b0 & 0x40) != 0, InputMode.PlayStation, now);
@@ -371,6 +406,8 @@ sealed class HubInput : IDisposable
                 Track(_padKeys, Nav.View, (b1 & 0x10) != 0, InputMode.PlayStation, now);
                 Track(_padKeys, Nav.Menu, (b1 & 0x20) != 0, InputMode.PlayStation, now);
                 Track(_padKeys, Nav.QuickMenu, (b2 & 0x01) != 0 || (b1 & 0x30) == 0x30, InputMode.PlayStation, now);
+                int touch = o + 32;
+                if ((report[0] == 0x31 || !bluetooth) && read >= touch + 8) Touchpad(report, touch, (b2 & 0x02) != 0);
             }
             _padHandle = null;
             _dispatcher.BeginInvoke(() => { if (!Pads.Simulated) Pads.DualSense = false; });

@@ -13,7 +13,7 @@ sealed record SteamDrive(int Index, string Folder, string Label, long Free, long
     public string Line => $"{Title} · {StoreDownload.Bytes(Free)} free";
 }
 
-sealed record InstallChoice(List<SteamDrive> Drives, SteamDrive? Started)
+sealed record InstallChoice(List<SteamDrive> Drives, SteamDrive? Started, string? Message = null)
 {
     public static InstallChoice For(int appId)
     {
@@ -23,9 +23,9 @@ sealed record InstallChoice(List<SteamDrive> Drives, SteamDrive? Started)
 
     public List<SteamDrive> Offered => Started != null ? [Started] : Drives.OrderByDescending(d => d.Free).ToList();
 
-    public string Note => Started != null
+    public string Note => Message ?? (Started != null
         ? $"Steam already started this game on {Started.Title}, so it continues there."
-        : "Steam downloads it in the background. Choose where it goes.";
+        : "Steam downloads it in the background. Choose where it goes.");
 }
 
 static class SteamDrives

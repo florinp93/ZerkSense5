@@ -153,14 +153,23 @@ static class GameLibrary
 
     static IEnumerable<LibraryGame> Gog()
     {
-        using var games = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\GOG.com\Games");
-        if (games == null) yield break;
-        foreach (var id in games.GetSubKeyNames())
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var games = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\GOG.com\Games"))
         {
-            using var k = games.OpenSubKey(id);
-            if (k?.GetValue("path") is not string path || path.Length == 0) continue;
-            string name = k.GetValue("gameName") as string ?? Path.GetFileName(path.TrimEnd('\\'));
-            yield return new LibraryGame($"gog:{id}", name, "GOG", null, path, k.GetValue("exe") as string);
+            foreach (var id in games?.GetSubKeyNames() ?? [])
+            {
+                using var k = games!.OpenSubKey(id);
+                if (k?.GetValue("path") is not string path || path.Length == 0) continue;
+                string name = k.GetValue("gameName") as string ?? Path.GetFileName(path.TrimEnd('\\'));
+                seen.Add(id);
+                yield return new LibraryGame($"gog:{id}", name, "GOG", null, path, k.GetValue("exe") as string);
+            }
+        }
+        foreach (var record in GogInstalls.Load(GogInstalls.DefaultFile))
+        {
+            string id = record.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (seen.Contains(id) || !Directory.Exists(record.Folder)) continue;
+            yield return new LibraryGame($"gog:{id}", record.Name, "GOG", null, record.Folder, record.Exe is { } exe && File.Exists(exe) ? exe : null);
         }
     }
 

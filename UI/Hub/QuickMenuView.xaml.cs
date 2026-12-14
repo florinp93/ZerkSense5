@@ -18,7 +18,10 @@ sealed partial class QuickMenuView : UserControl
         then();
     }
 
-    void OnDetails(object sender, RoutedEventArgs e) => Leave(() => Vm?.OpenGame.Execute(Vm.Games[0]));
+    void OnDetails(object sender, RoutedEventArgs e)
+    {
+        if (Vm?.RunningGame is { } game) Leave(() => Vm.OpenGame.Execute(game));
+    }
     void OnCloseGame(object sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm || Host is not { } host) return;

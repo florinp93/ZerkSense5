@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using ZerkSense5.Community;
+using ZerkSense5.Hardware;
 
 namespace ZerkSense5.UI;
 
@@ -46,13 +47,23 @@ partial class MainViewModel
         }
     }
 
-    public bool HasSelectedPrediction => Predictions.Loaded && _selected != null && _games.Library.FirstOrDefault(g => g.Key == _selected.Key)?.Rom == null;
+    SpecEstimate? EstimateValue { get; set; }
+    string? EstimateKey { get; set; }
 
-    public string SelectedPredictionTitle => $"Expected on your PC · {Predictions.Resolution}";
+    partial void LoadEstimate(GameListItem item);
 
-    public string SelectedPredictionRange => SelectedPrediction?.Range ?? "No reliable prediction";
+    SpecEstimate? SelectedEstimate => SelectedPrediction == null && EstimateKey == _selected?.Key ? EstimateValue : null;
 
-    public string SelectedPredictionText => SelectedPrediction is { } p ? $"{p.Detail}. From sessions players shared, not measured on this PC." : CommunityPredictions.None;
+    public bool HasSelectedPrediction => _selected != null && _games.Library.FirstOrDefault(g => g.Key == _selected.Key)?.Rom == null
+        && (Predictions.Loaded || SelectedEstimate != null);
+
+    public string SelectedPredictionTitle => SelectedEstimate != null ? "Estimated on your PC" : $"Expected on your PC · {Predictions.Resolution}";
+
+    public string SelectedPredictionRange => SelectedPrediction?.Range ?? SelectedEstimate?.Label ?? "No reliable prediction";
+
+    public string SelectedPredictionText => SelectedPrediction is { } p ? $"{p.Detail}. From sessions players shared, not measured on this PC."
+        : SelectedEstimate is { } s ? $"{s.Detail}. {SpecEstimate.Note}"
+        : CommunityPredictions.None;
 
     void NotifyPredictions()
     {

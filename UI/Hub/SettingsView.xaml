@@ -33,6 +33,7 @@
                     <hub:HubToggle Label="Always launch in Couch Mode" Hint="Opens Couch Mode instead of the desktop window, at sign-in and whenever you start Zerk Sense 5" IsOn="{Binding Desktop.StartInCouchMode}" />
                     <hub:HubToggle Label="Open Couch Mode when a controller connects" Hint="When no game is running" IsOn="{Binding StartOnPad}" />
                     <hub:HubChoice Label="Display" Choices="{Binding DisplayChoices}" Selected="{Binding Display}" />
+                    <hub:HubChoice Label="Store prices region" Choices="{Binding StoreRegionChoices}" Selected="{Binding StoreRegion}" Visibility="{Binding StoreEnabled, Converter={StaticResource Show}}" />
                     <hub:HubLink Label="Quick menu button" Value="PS or Create + Options · View + Menu on Xbox" ShowChevron="False" />
                     <hub:HubToggle Label="Accent colour follows the game" IsOn="{Binding AdaptiveAccent}" />
                     <hub:HubToggle Label="Reduce motion" Hint="No zooming, sliding or fading. Windows' own animation setting is also respected." IsOn="{Binding ReducedMotion}" />
@@ -146,7 +147,24 @@
                             </Border>
                         </Grid>
                     </Border>
-                    <hub:HubToggle Label="Show games you own but haven't installed" Hint="Install starts the download in Steam, in the background, to its default drive" IsOn="{Binding ShowOwnedGames}" />
+                    <Border Style="{StaticResource HPanel}" Margin="0,0,0,20">
+                        <StackPanel>
+                            <TextBlock Text="GOG" Style="{StaticResource HOverline}" />
+                            <TextBlock Text="{Binding GogStatusText}" Style="{StaticResource HH2}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding GogDetail}" Style="{StaticResource HBodyDim}" FontSize="19" LineHeight="27" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding GogMessage}" Style="{StaticResource HBody}" Foreground="{StaticResource HWarning}" FontSize="19" Margin="0,10,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding HasGogMessage, Converter={StaticResource Show}}" />
+                            <WrapPanel Margin="0,20,0,0">
+                                <Button Style="{StaticResource HPrimaryButton}" Content="{Binding GogSignInText}" Command="{Binding GogSignIn}" Margin="0,0,12,0"
+                                        Visibility="{Binding GogCanSignIn, Converter={StaticResource Show}}" />
+                                <Button Style="{StaticResource SmallButton}" Content="Update now" Command="{Binding GogRefresh}" IsEnabled="{Binding GogIdle}"
+                                        Visibility="{Binding GogSignedIn, Converter={StaticResource Show}}" />
+                                <Button Style="{StaticResource SmallButton}" Content="Sign out" Command="{Binding GogSignOut}"
+                                        Visibility="{Binding GogSignedIn, Converter={StaticResource Show}}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <hub:HubToggle Label="Show games you own but haven't installed" Hint="Steam and GOG games you own get an Install button" IsOn="{Binding ShowOwnedGames}" />
                     <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap"
                                Text="Sign-in uses Steam's QR code, the same as the Steam app, so no password is typed here. It is stored encrypted for your Windows account on this PC and only used to read your game list." />
                 </StackPanel>
@@ -154,7 +172,7 @@
                 <StackPanel x:Name="Overlay" DataContext="{Binding Desktop}">
                     <hub:HubToggle Label="Show the overlay when a game starts" IsOn="{Binding ShowOverlay}" />
                     <hub:HubSlider Label="How long it stays" Minimum="3" Maximum="30" Step="1" Value="{Binding OverlaySeconds}" ValueText="{Binding OverlaySecondsText}" />
-                    <hub:HubToggle Label="Detect other fullscreen games" IsOn="{Binding DetectFullscreenApps}" />
+                    <hub:HubToggle Label="Detect other fullscreen games" Hint="Any fullscreen 3D app counts as a game, not only launcher games and your folders" IsOn="{Binding DetectFullscreenApps}" />
                     <Button Style="{StaticResource SmallButton}" Content="Preview the overlay" HorizontalAlignment="Left" Margin="24,16,0,0" Command="{Binding ShowOverlayNow}" />
                 </StackPanel>
 

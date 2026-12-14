@@ -15,7 +15,13 @@
                     <TextBlock Text="{Binding Title}" Style="{StaticResource HDisplayText}" FontSize="60" LineHeight="66" VerticalAlignment="Bottom"
                                Visibility="{Binding HasLogo, Converter={StaticResource Hide}}" />
                 </Grid>
-                <TextBlock Text="{Binding Meta}" Style="{StaticResource HBodyDim}" Margin="0,24,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,24,0,0" Visibility="{Binding ShowStore, Converter={StaticResource Show}}">
+                    <Path Data="{Binding StoreIcon}" Fill="{StaticResource HDim}" Stretch="Uniform" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,12,0"
+                          AutomationProperties.Name="{Binding StoreName}" />
+                    <TextBlock Text="{Binding StoreLine}" Style="{StaticResource HBodyDim}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                    <TextBlock Style="{StaticResource HBodyDim}" VerticalAlignment="Center" TextWrapping="NoWrap" Visibility="{Binding HasMetaInfo, Converter={StaticResource Show}}"><Run Text="  ·  " /><Run Text="{Binding MetaInfo, Mode=OneWay}" /></TextBlock>
+                </StackPanel>
+                <TextBlock Text="{Binding Meta}" Style="{StaticResource HBodyDim}" Margin="0,24,0,0" Visibility="{Binding ShowStore, Converter={StaticResource Hide}}" />
                 <StackPanel x:Name="Actions" Orientation="Horizontal" Margin="0,28,0,0" hub:HubFocus.Group="actions">
                     <Button x:Name="PlayButton" Style="{StaticResource HPrimaryButton}" Visibility="{Binding Installed, Converter={StaticResource Show}}"
                             Command="{Binding DataContext.PlayGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
@@ -37,8 +43,6 @@
                             <TextBlock Text="{Binding BuyText}" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource HButton}" Margin="14,0,0,0" Content="Add to wishlist" Visibility="{Binding CanBuy, Converter={StaticResource Show}}"
-                            Command="{Binding DataContext.Preview, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="Added to your wishlist" />
                     <Button Style="{StaticResource HIconButton}" Margin="14,0,0,0"
                             Command="{Binding DataContext.ToggleFavorite, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
                         <TextBlock FontFamily="{StaticResource HIcons}">
@@ -76,8 +80,9 @@
                     </Grid>
                     <ProgressBar Style="{StaticResource HProgress}" Height="12" Margin="0,12,0,0" Value="{Binding DownloadProgress, Mode=OneWay}" />
                     <Grid Margin="0,16,0,0">
-                        <TextBlock Text="Steam keeps downloading in the background, also while you play." Style="{StaticResource HCaption}" VerticalAlignment="Center" />
-                        <Button Style="{StaticResource HButton}" Content="Pause, resume or cancel in Steam" Padding="20,8" HorizontalAlignment="Right" Click="OnManageDownload" />
+                        <TextBlock Text="{Binding Download.Note}" Style="{StaticResource HCaption}" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource HButton}" Content="{Binding Download.ManageLabel}" Padding="20,8" HorizontalAlignment="Right" Click="OnManageDownload"
+                                Visibility="{Binding Download.CanManage, Converter={StaticResource Show}}" />
                     </Grid>
                 </StackPanel>
             </Border>
@@ -155,7 +160,7 @@
                                 <TextBlock Text="{Binding PerformanceTitle}" Style="{StaticResource HOverline}" />
                                 <TextBlock Text="{Binding ExpectedText}" Style="{StaticResource HDisplayText}" FontSize="56" Margin="0,8,0,0" />
                                 <TextBlock Text="{Binding ExpectedDetail}" Style="{StaticResource HBodyDim}" Margin="0,6,0,0" />
-                                <Grid Margin="0,26,0,0" Height="16">
+                                <Grid Margin="0,26,0,0" Height="16" Visibility="{Binding HasFpsBar, Converter={StaticResource Show}}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="{Binding BarFill}" />
                                         <ColumnDefinition Width="{Binding BarRest}" />
@@ -163,7 +168,7 @@
                                     <Border Grid.ColumnSpan="2" CornerRadius="8" Background="{StaticResource HGlass}" />
                                     <Border CornerRadius="8" Background="{DynamicResource HAccent}" Opacity="0.9" />
                                 </Grid>
-                                <Grid Margin="0,8,0,0">
+                                <Grid Margin="0,8,0,0" Visibility="{Binding HasFpsBar, Converter={StaticResource Show}}">
                                     <TextBlock Text="30" Style="{StaticResource HCaption}" />
                                     <TextBlock Text="144 fps" Style="{StaticResource HCaption}" HorizontalAlignment="Right" />
                                 </Grid>
@@ -350,101 +355,48 @@
                     <StackPanel>
                         <Grid Margin="0,0,0,20">
                             <StackPanel>
-                                <TextBlock Text="Where to buy" Style="{StaticResource HH2}" />
-                                <TextBlock Text="{Binding LowText}" Style="{StaticResource HCaption}" Margin="0,6,0,0" />
+                                <TextBlock Text="Prices" Style="{StaticResource HH2}" />
+                                <TextBlock Text="{Binding PriceAge}" Style="{StaticResource HCaption}" Margin="0,6,0,0" />
                             </StackPanel>
-                            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
-                                <TextBlock Text="Prices by" Style="{StaticResource HCaption}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <Border Background="{StaticResource HGlass}" CornerRadius="6" Padding="12,4">
-                                    <TextBlock Text="GG.deals" FontSize="19" FontWeight="Bold" Foreground="{StaticResource HText}" />
-                                </Border>
-                            </StackPanel>
+                            <Button Style="{StaticResource HButton}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnGgDeals">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Prices by" Style="{StaticResource HCaption}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Image Source="{StaticResource GgDealsLogo}" Height="17" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="GG.deals" />
+                                </StackPanel>
+                            </Button>
                         </Grid>
                         <UniformGrid Columns="2" Margin="0,0,0,24">
-                            <Border Style="{StaticResource HPanel}" DataContext="{Binding BestOfficial}" Margin="0,0,12,0">
+                            <Border Style="{StaticResource HPanel}" Margin="0,0,12,0">
                                 <StackPanel>
-                                    <TextBlock Text="Best in official stores" Style="{StaticResource HOverline}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <TextBlock Text="{Binding PriceText}" Style="{StaticResource HH1}" />
-                                        <TextBlock Text="{Binding DiscountText}" Style="{StaticResource HH2}" Foreground="{StaticResource HSuccess}" VerticalAlignment="Bottom" Margin="14,0,0,4" />
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding Store}" Style="{StaticResource HBodyDim}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Official stores" Style="{StaticResource HOverline}" />
+                                    <TextBlock Text="{Binding RetailText}" Style="{StaticResource HH1}" Margin="0,8,0,0" />
+                                    <TextBlock Text="{Binding RetailLowText}" Style="{StaticResource HBodyDim}" Margin="0,4,0,0" />
+                                    <Border Background="{StaticResource HSuccess}" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left" Margin="0,12,0,0"
+                                            Visibility="{Binding RetailAtLow, Converter={StaticResource Show}}">
+                                        <TextBlock Text="Lowest price ever" FontSize="17" FontWeight="Bold" Foreground="{StaticResource HBg}" />
+                                    </Border>
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource HPanel}" DataContext="{Binding BestKeyshop}" Margin="12,0,0,0">
+                            <Border Style="{StaticResource HPanel}" Margin="12,0,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="Best in keyshops" Style="{StaticResource HOverline}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <TextBlock Text="{Binding PriceText}" Style="{StaticResource HH1}" />
-                                        <TextBlock Text="{Binding DiscountText}" Style="{StaticResource HH2}" Foreground="{StaticResource HSuccess}" VerticalAlignment="Bottom" Margin="14,0,0,4" />
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding Store}" Style="{StaticResource HBodyDim}" Margin="0,4,0,0" />
+                                    <TextBlock Text="Keyshops" Style="{StaticResource HOverline}" />
+                                    <TextBlock Text="{Binding KeyshopsText}" Style="{StaticResource HH1}" Margin="0,8,0,0" />
+                                    <TextBlock Text="{Binding KeyshopsLowText}" Style="{StaticResource HBodyDim}" Margin="0,4,0,0" />
+                                    <Border Background="{StaticResource HSuccess}" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left" Margin="0,12,0,0"
+                                            Visibility="{Binding KeyshopsAtLow, Converter={StaticResource Show}}">
+                                        <TextBlock Text="Lowest price ever" FontSize="17" FontWeight="Bold" Foreground="{StaticResource HBg}" />
+                                    </Border>
+                                    <TextBlock Text="Keys resold by third-party sellers." Style="{StaticResource HCaption}" TextWrapping="Wrap" Margin="0,12,0,0" />
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
-                        <TextBlock Text="Official stores" Style="{StaticResource HOverline}" Margin="24,0,0,10" />
-                        <ItemsControl ItemsSource="{Binding OfficialOffers}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource HRow}" Click="OnBuy" MinHeight="84" Margin="0,0,0,8">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="64" />
-                                                <ColumnDefinition />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Width="44" Height="44" CornerRadius="8" Background="{StaticResource HElevated}" HorizontalAlignment="Left">
-                                                <TextBlock Text="{Binding Initial}" Style="{StaticResource HH2}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Store}" FontSize="21" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource HCaption}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="2" Text="{Binding RegularText}" Style="{StaticResource HBodyDim}" TextDecorations="Strikethrough" VerticalAlignment="Center" Margin="0,0,16,0" />
-                                            <Border Grid.Column="3" Background="{StaticResource HSuccess}" CornerRadius="4" Padding="8,2" VerticalAlignment="Center" Margin="0,0,20,0"
-                                                    Visibility="{Binding HasDiscount, Converter={StaticResource Show}}">
-                                                <TextBlock Text="{Binding DiscountText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource HBg}" />
-                                            </Border>
-                                            <TextBlock Grid.Column="4" Text="{Binding PriceText}" Style="{StaticResource HH2}" VerticalAlignment="Center" MinWidth="110" TextAlignment="Right" />
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="Keyshops" Style="{StaticResource HOverline}" Margin="24,20,0,4" />
-                        <TextBlock Text="Keys resold by third-party sellers. Prices include the payment fee." Style="{StaticResource HCaption}" Margin="24,0,0,10" />
-                        <ItemsControl ItemsSource="{Binding KeyshopOffers}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource HRow}" Click="OnBuy" MinHeight="84" Margin="0,0,0,8">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="64" />
-                                                <ColumnDefinition />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Width="44" Height="44" CornerRadius="8" Background="{StaticResource HElevated}" HorizontalAlignment="Left">
-                                                <TextBlock Text="{Binding Initial}" Style="{StaticResource HH2}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Store}" FontSize="21" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource HCaption}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="2" Text="{Binding RegularText}" Style="{StaticResource HBodyDim}" TextDecorations="Strikethrough" VerticalAlignment="Center" Margin="0,0,16,0" />
-                                            <Border Grid.Column="3" Background="{StaticResource HSuccess}" CornerRadius="4" Padding="8,2" VerticalAlignment="Center" Margin="0,0,20,0"
-                                                    Visibility="{Binding HasDiscount, Converter={StaticResource Show}}">
-                                                <TextBlock Text="{Binding DiscountText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource HBg}" />
-                                            </Border>
-                                            <TextBlock Grid.Column="4" Text="{Binding PriceText}" Style="{StaticResource HH2}" VerticalAlignment="Center" MinWidth="110" TextAlignment="Right" />
-                                        </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <Button x:Name="CompareButton" Style="{StaticResource HPrimaryButton}" HorizontalAlignment="Left" Click="OnGgDeals">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource HIcons}" FontSize="20" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <TextBlock Text="Compare prices on GG.deals" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="{Binding PriceNote}" Style="{StaticResource HCaption}" TextWrapping="Wrap" Margin="8,16,0,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <Border Style="{StaticResource HPanel}">
@@ -458,14 +410,6 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource HPanel}" Margin="0,20,0,0" Padding="8,16,8,8">
-                            <StackPanel>
-                                <hub:HubToggle Label="Price alert" Hint="Tell me when it drops below 25,00€" IsOn="True" />
-                                <hub:HubToggle Label="Wishlist" Hint="Shows on Home when it goes on sale" />
-                                <hub:HubToggle Label="Include keyshops" Hint="Official stores only when off" IsOn="True" />
-                            </StackPanel>
-                        </Border>
-                        <TextBlock Text="Store links go through GG.deals. Prices in euro." Style="{StaticResource HCaption}" TextWrapping="Wrap" Margin="8,16,0,0" />
                     </StackPanel>
                 </Grid>
 
@@ -492,6 +436,24 @@
                     </StackPanel>
                 </Grid>
             </Grid>
+
+            <StackPanel Margin="-64,56,-64,0" Visibility="{Binding DataContext.HasSimilar, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Show}}">
+                <StackPanel Orientation="Horizontal" Margin="64,0,0,0">
+                    <TextBlock Text="Similar games" Style="{StaticResource HH2}" />
+                    <TextBlock Text="Matching Steam tags · Prices by" Style="{StaticResource HCaption}" Margin="18,0,8,3" VerticalAlignment="Bottom" />
+                    <Image Source="{StaticResource GgDealsLogo}" Height="14" Margin="0,0,0,5" VerticalAlignment="Bottom" AutomationProperties.Name="GG.deals" />
+                </StackPanel>
+                <ScrollViewer Style="{StaticResource HScroll}" hub:HubFocus.Rail="True" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding DataContext.SimilarGames, RelativeSource={RelativeSource AncestorType=Window}}" ItemTemplate="{StaticResource StoreTile}"
+                                  hub:HubFocus.Group="similar" Padding="64,22,64,30">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </hub:HubScreenView>

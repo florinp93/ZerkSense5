@@ -12,6 +12,7 @@ class HubScreenView : UserControl
     public virtual bool SubTab(int direction) => false;
     public virtual bool Back() => false;
     public virtual bool Command(Nav nav, FrameworkElement? current) => false;
+    public virtual FrameworkElement? Route(Nav nav, FrameworkElement current) => null;
     public virtual void Entered() { }
     public virtual ScrollViewer? ScrollHost => FindName("Scroll") as ScrollViewer;
 

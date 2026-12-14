@@ -149,6 +149,13 @@ sealed class CommunityClient
         return reply.Body;
     }
 
+    public async Task<JsonNode> PricesAsync(string region, IEnumerable<int> steamAppIds)
+    {
+        var reply = await CallAsync(HttpMethod.Get, $"/v1/prices?region={Uri.EscapeDataString(region)}&steam={string.Join(",", steamAppIds)}", null, null);
+        if (!reply.Ok || reply.Body == null) throw new CommunityException(reply.Message);
+        return reply.Body;
+    }
+
     public Task<CommunityReply> SubmitAsync(JsonNode payload) => AuthorizedAsync(HttpMethod.Post, "/v1/sessions", payload);
 
     public async Task<List<RemoteShare>> HistoryAsync()

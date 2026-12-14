@@ -18,6 +18,7 @@ sealed class HubHost : IDisposable
     readonly Timer _status;
     int _dirty;
     int _steamDirty;
+    int _gogDirty;
     bool _applying;
     volatile bool _perfOn;
     volatile bool _inGameReady;
@@ -37,6 +38,7 @@ sealed class HubHost : IDisposable
             SendLibrary();
             SendStatus();
             SendSteam();
+            SendGog();
         };
         _server.Received += (type, data) => Application.Current.Dispatcher.BeginInvoke(() => Handle(type, data));
         _service.Changed += MarkDirty;
@@ -66,10 +68,12 @@ sealed class HubHost : IDisposable
             if (!_applying) SendSettings();
         };
         _games.Steam.Changed += () => Volatile.Write(ref _steamDirty, 1);
+        _games.Gog.Changed += () => Volatile.Write(ref _gogDirty, 1);
         _status = new Timer(_ =>
         {
             if (Interlocked.Exchange(ref _dirty, 0) == 1) SendStatus();
             if (Interlocked.Exchange(ref _steamDirty, 0) == 1) SendSteam();
+            if (Interlocked.Exchange(ref _gogDirty, 0) == 1) SendGog();
         }, null, 250, 250);
         _server.Start();
     }
@@ -99,12 +103,17 @@ sealed class HubHost : IDisposable
 
     void SendLibrary()
     {
-        if (_server.Connected) _server.Send(HubPipe.Library, HubPipe.ToNode(new HubLibrary(_games.Library.ToList(), _games.Steam.Owned.ToList())));
+        if (_server.Connected) _server.Send(HubPipe.Library, HubPipe.ToNode(new HubLibrary(_games.Library.ToList(), _games.Steam.Owned.ToList(), _games.Gog.Owned.ToList())));
     }
 
     void SendSteam()
     {
         if (_server.Connected) _server.Send(HubPipe.Steam, HubPipe.ToNode(_games.Steam.State));
+    }
+
+    void SendGog()
+    {
+        if (_server.Connected) _server.Send(HubPipe.Gog, HubPipe.ToNode(_games.Gog.State));
     }
 
     void SendSettings()
@@ -179,6 +188,12 @@ sealed class HubHost : IDisposable
                 break;
             case HubPipe.SteamCommand when data?.GetValue<string>() is { } command:
                 _games.Steam.Run(command);
+                break;
+            case HubPipe.Pointer when data is System.Text.Json.Nodes.JsonArray { Count: 3 } pointer && _games.Gog.State.InstallerOpen:
+                UI.Hub.PadPointer.Perform(pointer[0]?.GetValue<string>() ?? "", pointer[1]?.GetValue<int>() ?? 0, pointer[2]?.GetValue<int>() ?? 0);
+                break;
+            case HubPipe.GogCommand when data?.GetValue<string>() is { } command:
+                _games.Gog.Run(command);
                 break;
             case HubPipe.PerfToggle:
                 _perf.Toggle();

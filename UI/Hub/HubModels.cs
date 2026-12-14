@@ -5,6 +5,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ZerkSense5.Community;
 using ZerkSense5.Games;
+using ZerkSense5.Hardware;
+using ZerkSense5.Pricing;
 
 namespace ZerkSense5.UI.Hub;
 
@@ -24,6 +26,7 @@ sealed class HubGame : Observable
     public required string Key { get; init; }
     public required string Title { get; init; }
     public int? SteamAppId { get; init; }
+    public long? GogId { get; init; }
     public string Platform { get; init; } = "PC";
     public string Store { get; init; } = "Steam";
     public string? Emulator { get; init; }
@@ -36,6 +39,14 @@ sealed class HubGame : Observable
     public string Description { get; init; } = "";
     public bool Installed { get; init; } = true;
     public bool Owned { get; init; }
+    public string Tags { get; init; } = "";
+    public string Reviews { get; init; } = "";
+    public int ReviewPercent { get; init; }
+    public string Reason { get; init; } = "";
+    public bool HasTags => Tags.Length > 0;
+    public bool HasReviews => Reviews.Length > 0;
+    public bool ReviewsGood => ReviewPercent >= 80;
+    public bool HasReason => Reason.Length > 0;
     StoreDownload? _download;
 
     public StoreDownload? Download
@@ -60,7 +71,7 @@ sealed class HubGame : Observable
     public bool IsDownloading => _download != null;
     public double DownloadProgress => _download?.Progress ?? 0;
     public string DownloadText => _download?.Line ?? "";
-    public bool CanInstall => !Installed && Owned && SteamAppId != null && _download == null;
+    public bool CanInstall => !Installed && Owned && (SteamAppId != null || GogId != null) && _download == null;
     public bool CanBuy => HubFeatures.Store && !Installed && !Owned;
     public bool ShowNotInstalled => !Installed && _download == null;
     DateTime _lastPlayed;
@@ -103,23 +114,47 @@ sealed class HubGame : Observable
     public bool RecentlyAdded { get; init; }
     public string? Port { get; init; }
     public int TargetFps { get; init; } = 60;
-    public IReadOnlyList<HubOffer> Offers { get; init; } = [];
-    public decimal? LowOfficial { get; init; }
-    public decimal? LowKeyshop { get; init; }
-    public string LowWhen { get; init; } = "";
     public Func<ArtKind, Task<BitmapSource?>>? Art { get; init; }
+    PriceQuote? _price;
 
-    public bool HasOffers => HubFeatures.Store && Offers.Count > 0;
-    public IEnumerable<HubOffer> OfficialOffers => Offers.Where(o => !o.Keyshop).OrderBy(o => o.Price);
-    public IEnumerable<HubOffer> KeyshopOffers => Offers.Where(o => o.Keyshop).OrderBy(o => o.Price);
-    public HubOffer? BestOfficial => OfficialOffers.FirstOrDefault();
-    public HubOffer? BestKeyshop => KeyshopOffers.FirstOrDefault();
-    public HubOffer? BestOffer => Offers.OrderBy(o => o.Price).FirstOrDefault();
-    public string PriceLine => BestOffer is { } o ? $"From {o.PriceText}" : "";
-    public string BuyText => BestOffer is { } o ? $"Buy from {o.PriceText}" : "View in stores";
-    public string LowText => LowOfficial is decimal a && LowKeyshop is decimal k
-        ? $"Lowest ever: {a:0.00}€ in official stores, {k:0.00}€ in keyshops · {LowWhen}".Replace(".", ",")
-        : "";
+    public PriceQuote? Price
+    {
+        get => _price;
+        set
+        {
+            if (_price == value) return;
+            _price = value;
+            foreach (var name in new[] { nameof(Price), nameof(HasPrice), nameof(PriceLine), nameof(BuyText), nameof(RetailText), nameof(KeyshopsText),
+                nameof(RetailLowText), nameof(KeyshopsLowText), nameof(RetailAtLow), nameof(KeyshopsAtLow), nameof(AtLowest), nameof(PriceAge), nameof(PriceNote) })
+                Notify(name);
+        }
+    }
+
+    public bool HasPrice => HubFeatures.Store && _price is { HasAny: true };
+    public bool AtLowest => HasPrice && (RetailAtLow && _price!.Lowest == _price.CurrentRetail || KeyshopsAtLow && _price!.Lowest == _price.CurrentKeyshops);
+    public string PriceLine => _price?.Lowest is decimal low ? $"From {_price.Text(low)}" : "";
+    public string BuyText => _price?.Lowest is decimal low ? $"From {_price.Text(low)}" : "Compare prices";
+    public string RetailText => _price?.CurrentRetail is decimal v ? _price.Text(v) : "No offer";
+    public string KeyshopsText => _price?.CurrentKeyshops is decimal v ? _price.Text(v) : "No offer";
+    public string RetailLowText => _price?.HistoricalRetail is decimal v ? $"Lowest ever {_price.Text(v)}" : "";
+    public string KeyshopsLowText => _price?.HistoricalKeyshops is decimal v ? $"Lowest ever {_price.Text(v)}" : "";
+    public bool RetailAtLow => _price is { CurrentRetail: decimal c, HistoricalRetail: decimal h } && c <= h;
+    public bool KeyshopsAtLow => _price is { CurrentKeyshops: decimal c, HistoricalKeyshops: decimal h } && c <= h;
+    public string PriceNote => _price == null ? "" : $"Lowest current prices in {_price.Currency}. GG.deals compares every store and keyshop offer; pick a store there.";
+
+    public string PriceAge
+    {
+        get
+        {
+            if (_price == null) return "";
+            var age = DateTimeOffset.UtcNow - _price.FetchedAt;
+            return age.TotalMinutes < 2 ? "Updated just now"
+                : age.TotalHours < 1 ? $"Updated {age.TotalMinutes:0} minutes ago"
+                : age.TotalHours < 2 ? "Updated an hour ago"
+                : age.TotalDays < 1 ? $"Updated {age.TotalHours:0} hours ago"
+                : $"Updated {_price.FetchedAt.LocalDateTime:d MMM}";
+        }
+    }
 
     public bool Favorite
     {
@@ -138,8 +173,17 @@ sealed class HubGame : Observable
 
     public string Meta => string.Join("  ·  ", new[] { Year > 0 ? Year.ToString() : null, Genre, IsEmulated ? $"{Platform} · {Emulator}" : Store }.Where(s => !string.IsNullOrEmpty(s)));
 
+    StoreBrand? _storeBrand;
+    public StoreBrand StoreBrand => _storeBrand ??= GameStores.For(Key, IsEmulated ? Platform : Store);
+    public string StoreName => StoreBrand.Name;
+    public Geometry? StoreIcon => StoreArt.Icon(StoreBrand);
+    public bool ShowStore => Installed || Owned;
+    public string StoreLine => IsEmulated ? $"{Platform} · {Emulator}" : StoreName;
+    public string MetaInfo => string.Join("  ·  ", new[] { Year > 0 ? Year.ToString() : null, Genre }.Where(s => !string.IsNullOrEmpty(s)));
+    public bool HasMetaInfo => MetaInfo.Length > 0;
+
     public string PlayedText => _download != null ? _download.Line
-        : !Installed ? Owned ? "Not installed · in your Steam library" : "Not installed"
+        : !Installed ? Owned ? $"Not installed · in your {(GogId != null && SteamAppId == null ? "GOG" : StoreName)} library" : "Not installed"
         : LastPlayed == default ? "Never played"
         : LastPlayed.Date == DateTime.Today ? "Played today"
         : LastPlayed.Date == DateTime.Today.AddDays(-1) ? "Played yesterday"
@@ -201,9 +245,22 @@ sealed class HubGame : Observable
         NotifyPerformance();
     }
 
+    SpecEstimate? _estimate;
+
+    public void SetEstimate(SpecEstimate? estimate)
+    {
+        if (_estimate == estimate) return;
+        _estimate = estimate;
+        NotifyPerformance();
+    }
+
+    SpecEstimate? Estimate => _measured == null && LastFps == null && _prediction == null && Expected == null ? _estimate : null;
+
+    public bool HasFpsBar => BarFps > 0 || Estimate == null;
+
     void NotifyPerformance()
     {
-        foreach (var name in new[] { nameof(PerformanceText), nameof(HasPrediction), nameof(ExpectedText), nameof(ExpectedDetail), nameof(PerformanceTitle), nameof(PerformanceNote), nameof(BarFill), nameof(BarRest) })
+        foreach (var name in new[] { nameof(PerformanceText), nameof(HasPrediction), nameof(ExpectedText), nameof(ExpectedDetail), nameof(PerformanceTitle), nameof(PerformanceNote), nameof(BarFill), nameof(BarRest), nameof(HasFpsBar) })
             Notify(name);
     }
 
@@ -211,17 +268,20 @@ sealed class HubGame : Observable
         : LastFps is double fps ? $"Last run {fps:0} fps"
         : _prediction is { } p ? $"Expected {p.Range}"
         : Expected is { } e ? $"Expected {e.Low}-{e.High} fps"
+        : Estimate is { } s ? s.Label
         : "No sessions yet";
 
-    public bool HasPrediction => _measured != null || _prediction != null || Expected != null;
+    public bool HasPrediction => _measured != null || _prediction != null || Expected != null || _estimate != null;
 
     public string PerformanceTitle => _measured != null ? "Measured on this PC"
+        : _prediction == null && Estimate != null ? "Estimated from system requirements"
         : _predictionFor != null ? $"Expected on your PC · {_predictionFor}"
         : "Expected on your PC · 1440p High";
 
     public string ExpectedText => _measured is { } m ? $"{m.Average:0} fps"
         : _prediction is { } p ? p.Range
         : Expected is { } e ? $"{e.Low}-{e.High} fps"
+        : Estimate is { } s ? s.Label
         : _predictionFor != null ? "No reliable prediction"
         : "No sessions yet";
 
@@ -230,15 +290,18 @@ sealed class HubGame : Observable
         : _prediction is { } p ? p.Detail
         : Expected is { } e
         ? $"Typically {e.Typical} fps at 1440p High · {Contributors} players with similar PCs · {Confidence} confidence"
+        : Estimate is { } s ? $"{s.Detail}. Based on system requirements; real frame rates show once enough players with a PC like yours share this game."
         : _predictionFor != null ? $"{CommunityPredictions.None} Play it with Zerk Sense 5 running and its frame rate is measured here."
         : "Play it with Zerk Sense 5 running and its frame rate is measured here.";
 
     public string PerformanceNote => _measured != null
         ? "Measured by Zerk Sense 5 while you played. Loading screens and time in other windows are left out."
         : _prediction != null
-        ? "From sessions players shared with the community, not from this PC. Publisher system requirements are listed under Information and are never turned into frame rates."
-        : "Measured by players. Publisher system requirements are listed under Information and are never turned into frame rates.";
+        ? "From sessions players shared with the community, not from this PC. System requirements are only used when no player has shared this game, and never as a frame rate."
+        : Estimate != null ? SpecEstimate.Note
+        : "Measured by players. System requirements are only used for a rough estimate, never as a frame rate.";
 
+    public double ExpectedFps => BarFps;
     double BarFps => _measured?.Average ?? _prediction?.Typical ?? Expected?.Typical ?? 0;
     public GridLength BarFill => new(Math.Clamp((BarFps - 30) / 114, 0, 1), GridUnitType.Star);
     public GridLength BarRest => new(1 - Math.Clamp((BarFps - 30) / 114, 0, 1), GridUnitType.Star);
@@ -331,6 +394,8 @@ sealed class HubRail
     public IReadOnlyList<HubGame> Games { get; }
     public bool Wide { get; }
     public bool HasNote => Note != null;
+    public Geometry? Icon { get; init; }
+    public bool HasIcon => Icon != null;
 }
 
 sealed record HubStat(string Label, string Value, string? Detail = null);
@@ -440,14 +505,4 @@ sealed class HubPads : Observable
         else if (_selected == PadKind.DualSense && !_dualSense && _xbox) Selected = PadKind.Xbox;
         if (!Both) _picked = false;
     }
-}
-
-sealed record HubOffer(string Store, string Edition, decimal Price, decimal Regular, bool Keyshop, string? Code = null, string? Fee = null)
-{
-    public string PriceText => $"{Price:0.00}€".Replace('.', ',');
-    public string RegularText => Regular > Price ? $"{Regular:0.00}€".Replace('.', ',') : "";
-    public string DiscountText => Regular > Price ? $"-{Math.Floor((1 - Price / Regular) * 100):0}%" : "";
-    public bool HasDiscount => Regular > Price;
-    public string Initial => Store[..1];
-    public string Detail => string.Join("  ·  ", new[] { Edition, "Steam key", Fee, Code }.Where(s => !string.IsNullOrEmpty(s)));
 }

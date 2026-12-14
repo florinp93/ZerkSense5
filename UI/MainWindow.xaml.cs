@@ -13,9 +13,12 @@ partial class MainWindow : Window
 {
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int value, int size);
 
+    partial void AttachStore();
+
     public MainWindow()
     {
         InitializeComponent();
+        AttachStore();
         SourceInitialized += (_, _) => DarkTitleBar(this);
         DataContextChanged += (_, _) =>
         {
@@ -25,6 +28,7 @@ partial class MainWindow : Window
             SteamGridDbKeyBox.PasswordChanged += (_, _) => vm.SteamGridDbKey = SteamGridDbKeyBox.Password;
             Activated += (_, _) => vm.WindowActivated();
             vm.InstallDriveRequested += (item, choice) => ShowInstallMenu(vm, item, choice);
+            vm.GogSignInRequested += () => SignInToGog(vm);
             GameGrid.SizeChanged += (_, e) => vm.SetLibraryWidth(e.NewSize.Width - SystemParameters.VerticalScrollBarWidth);
             vm.SetLibraryWidth(GameGrid.ActualWidth - SystemParameters.VerticalScrollBarWidth);
             PreviewMouseWheel += (_, e) =>
@@ -55,7 +59,7 @@ partial class MainWindow : Window
             e.Handled = vm.OnKeyCaptured(key, Keyboard.Modifiers);
         };
 
-        RadioButton[] tabs = [NavController, NavGames, NavPerformance, NavSettings];
+        RadioButton[] tabs = [NavController, NavGames, NavStore, NavPerformance, NavSettings];
         foreach (var tab in tabs) tab.Checked += (_, _) => MoveIndicator(animate: true);
         TopBar.SizeChanged += (_, _) => MoveIndicator(animate: false);
         SourceInitialized += (_, _) => FitToScreen();
@@ -77,9 +81,32 @@ partial class MainWindow : Window
         };
     }
 
+    internal void OnRailPage(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement button || VisualTreeHelper.GetParent(button) is not FrameworkElement buttons
+            || VisualTreeHelper.GetParent(buttons) is not FrameworkElement header || VisualTreeHelper.GetParent(header) is not Panel shelf) return;
+        if (shelf.Children.OfType<ScrollViewer>().FirstOrDefault() is not { } rail) return;
+        double step = Math.Max(260, rail.ViewportWidth - 266) * (string.Equals(button.Tag as string, "-1") ? -1 : 1);
+        rail.ScrollToHorizontalOffset(Math.Clamp(rail.HorizontalOffset + step, 0, rail.ScrollableWidth));
+    }
+
+    internal void OnRailWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer rail) return;
+        e.Handled = true;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            rail.ScrollToHorizontalOffset(Math.Clamp(rail.HorizontalOffset - e.Delta, 0, rail.ScrollableWidth));
+            return;
+        }
+        DependencyObject? parent = VisualTreeHelper.GetParent(rail);
+        while (parent != null && parent is not ScrollViewer) parent = VisualTreeHelper.GetParent(parent);
+        if (parent is ScrollViewer page) page.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent, Source = rail });
+    }
+
     void MoveIndicator(bool animate)
     {
-        RadioButton[] tabs = [NavController, NavGames, NavPerformance, NavSettings];
+        RadioButton[] tabs = [NavController, NavGames, NavStore, NavPerformance, NavSettings];
         var tab = tabs.FirstOrDefault(t => t.IsChecked == true);
         if (tab == null || !tab.IsVisible || TopBar.ActualWidth == 0) return;
         double x = tab.TransformToAncestor(TopBar).Transform(new Point(0, 0)).X, w = tab.ActualWidth;
@@ -97,11 +124,21 @@ partial class MainWindow : Window
         NavIndicator.BeginAnimation(WidthProperty, new DoubleAnimation(w, dur) { EasingFunction = ease });
     }
 
-    void ShowInstallMenu(MainViewModel vm, GameListItem item, Games.InstallChoice choice)
+    void SignInToGog(MainViewModel vm)
+    {
+        var window = new GogSignInWindow { Owner = this };
+        window.ShowDialog();
+        if (window.Code is { } code) vm.GogCode(code);
+        else if (window.Problem.Length > 0) vm.GogSignInFailed(window.Problem);
+    }
+
+    async void ShowInstallMenu(MainViewModel vm, GameListItem item, Games.InstallChoice choice)
     {
         var menu = new ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
         menu.Items.Add(new MenuItem { Header = $"Install {item.Name}", IsEnabled = false });
         menu.Items.Add(new MenuItem { Header = choice.Note, IsEnabled = false });
+        var size = new MenuItem { Header = "Checking the size...", IsEnabled = false };
+        menu.Items.Add(size);
         menu.Items.Add(new Separator());
         foreach (var drive in choice.Offered)
         {
@@ -110,6 +147,9 @@ partial class MainWindow : Window
             menu.Items.Add(entry);
         }
         menu.IsOpen = true;
+        string text = await vm.InstallSizeTextAsync(item.GogId, item.SteamAppId);
+        if (text.Length > 0) size.Header = text;
+        else menu.Items.Remove(size);
     }
 
     const double DesignWidth = 1200, DesignHeight = 720;

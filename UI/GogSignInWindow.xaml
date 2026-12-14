@@ -1,0 +1,20 @@
+<Window x:Class="ZerkSense5.UI.GogSignInWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Sign in with GOG" Width="520" Height="720" ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner" Icon="ZerkSense5.ico"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="{StaticResource UiFont}" FontSize="14"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Margin="18,12,18,10">
+            <TextBlock Text="Sign in on GOG's own page. Zerk Sense 5 only receives a sign-in code, never your password." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+            <TextBlock x:Name="Status" Style="{StaticResource Hint}" Foreground="{StaticResource Warning}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
+        <wv2:WebView2 x:Name="Web" Grid.Row="1" />
+    </Grid>
+</Window>

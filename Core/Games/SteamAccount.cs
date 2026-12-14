@@ -22,6 +22,20 @@ sealed record StoreDownload(string Key, int AppId, string Name, DownloadStage St
 
     public string PercentText => Total > 0 ? $"{Percent}%" : "";
 
+    public bool FromGog => Key.StartsWith("gog:", StringComparison.OrdinalIgnoreCase);
+
+    public long? GogId => FromGog && long.TryParse(Key[4..], out long id) ? id : null;
+
+    public bool CanCancel => FromGog && Stage is DownloadStage.Queued or DownloadStage.Downloading;
+
+    public bool CanManage => !FromGog || CanCancel;
+
+    public string ManageLabel => FromGog ? "Cancel download" : "Pause, resume or cancel in Steam";
+
+    public string Note => !FromGog ? "Steam keeps downloading in the background, also while you play."
+        : Stage == DownloadStage.Installing ? "The game is being set up. It finishes on its own."
+        : "GOG games download here, then install on their own.";
+
     public string StageText => Stage switch
     {
         DownloadStage.Queued => "Queued",
@@ -33,7 +47,7 @@ sealed record StoreDownload(string Key, int AppId, string Name, DownloadStage St
 
     public string SpeedText => Stage == DownloadStage.Downloading && BytesPerSecond > 0 ? Bytes(BytesPerSecond) + "/s" : "";
 
-    public string SizeText => Total > 0 ? $"{Bytes(Done)} of {Bytes(Total)}" : "";
+    public string SizeText => Stage == DownloadStage.Installing ? (Done > 0 ? $"{Bytes(Done)} written" : "") : Total > 0 ? $"{Bytes(Done)} of {Bytes(Total)}" : "";
 
     string Head => Total > 0 ? $"{StageText} {Percent}%" : StageText;
 

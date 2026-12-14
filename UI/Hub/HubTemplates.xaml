@@ -16,6 +16,13 @@
         <Setter Property="Opacity" Value="0" />
     </Style>
 
+    <DataTemplate x:Key="StoreBadge">
+        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource HScrim}" AutomationProperties.Name="{Binding StoreName}"
+                Visibility="{Binding ShowStore, Converter={StaticResource Show}}">
+            <Path Data="{Binding StoreIcon}" Fill="{StaticResource HText}" Stretch="Uniform" Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+    </DataTemplate>
+
     <DataTemplate x:Key="FallbackArt">
         <Grid>
             <Border CornerRadius="6" Background="{Binding Placeholder}" />
@@ -43,10 +50,13 @@
                             <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" />
                         </Border.Background>
                     </Border>
-                    <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource HScrim}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
-                            Visibility="{Binding ShowNotInstalled, Converter={StaticResource Show}}">
-                        <TextBlock Text="&#xE896;" Style="{StaticResource HIcon}" FontSize="16" HorizontalAlignment="Center" />
-                    </Border>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10">
+                        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource HScrim}" Margin="0,0,8,0"
+                                Visibility="{Binding ShowNotInstalled, Converter={StaticResource Show}}">
+                            <TextBlock Text="&#xE896;" Style="{StaticResource HIcon}" FontSize="16" HorizontalAlignment="Center" />
+                        </Border>
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource StoreBadge}" />
+                    </StackPanel>
                     <Border VerticalAlignment="Bottom" CornerRadius="0,0,6,6" Background="{StaticResource HScrim}" Padding="12,10"
                             Visibility="{Binding IsDownloading, Converter={StaticResource Show}}">
                         <StackPanel>
@@ -76,6 +86,7 @@
                             <ImageBrush ImageSource="{Binding Wide}" Stretch="UniformToFill" />
                         </Border.Background>
                     </Border>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource StoreBadge}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" />
                     <Border VerticalAlignment="Bottom" CornerRadius="0,0,6,6" Background="{StaticResource HScrim}" Padding="16,12"
                             Visibility="{Binding IsDownloading, Converter={StaticResource Show}}">
                         <ProgressBar Style="{StaticResource HProgress}" Value="{Binding DownloadProgress, Mode=OneWay}" />
@@ -92,30 +103,58 @@
         </DataTemplate.Triggers>
     </DataTemplate>
 
-    <DataTemplate x:Key="DiscoverTile">
-        <StackPanel Margin="0,0,24,0" Width="220">
+    <DataTemplate x:Key="StoreTile">
+        <StackPanel Margin="0,0,28,0" Width="360">
             <Button Style="{StaticResource HTile}"
                     Command="{Binding DataContext.OpenGame, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
-                <Grid Width="220" Height="330">
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FallbackArt}" />
-                    <Border CornerRadius="6" Visibility="{Binding HasCover, Converter={StaticResource Show}}">
+                <Grid Width="360" Height="206">
+                    <Border CornerRadius="6" Background="{Binding Placeholder}" />
+                    <TextBlock Text="{Binding Title}" FontFamily="{StaticResource HDisplay}" FontWeight="SemiBold" FontSize="24" Foreground="{StaticResource HText}"
+                               TextWrapping="Wrap" Margin="20" VerticalAlignment="Bottom" />
+                    <Border CornerRadius="6" Visibility="{Binding HasWide, Converter={StaticResource Show}}">
                         <Border.Background>
-                            <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" />
+                            <ImageBrush ImageSource="{Binding Wide}" Stretch="UniformToFill" />
                         </Border.Background>
+                    </Border>
+                    <Border CornerRadius="0,6,0,6" Background="{StaticResource HSuccess}" Padding="10,3" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Visibility="{Binding AtLowest, Converter={StaticResource Show}}">
+                        <TextBlock Text="Lowest price ever" FontSize="15" FontWeight="Bold" Foreground="{StaticResource HBg}" />
                     </Border>
                 </Grid>
             </Button>
-            <TextBlock Text="{Binding Title}" Style="{StaticResource HBody}" FontSize="19" LineHeight="24" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="2,14,0,0" />
-            <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-                <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{StaticResource HSuccess}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding ExpectedText}" Style="{StaticResource HCaption}" />
+            <Grid Margin="2,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource HBody}" FontSize="19" LineHeight="24" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <TextBlock x:Name="Price" Grid.Column="1" Text="{Binding PriceLine}" Style="{StaticResource HBody}" FontSize="19" FontWeight="SemiBold" Margin="14,0,0,0"
+                           Visibility="{Binding HasPrice, Converter={StaticResource Show}}" />
+                <Border x:Name="Library" Grid.Column="1" Background="{StaticResource HGlass}" CornerRadius="4" Padding="8,2" Margin="14,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                    <TextBlock Text="In your library" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" />
+                </Border>
+            </Grid>
+            <TextBlock Text="{Binding Tags}" Style="{StaticResource HCaption}" TextTrimming="CharacterEllipsis" Margin="2,6,0,0"
+                       Visibility="{Binding HasTags, Converter={StaticResource Show}}" />
+            <StackPanel Orientation="Horizontal" Margin="2,8,0,0">
+                <StackPanel x:Name="Reviews" Orientation="Horizontal" Margin="0,0,18,0" Visibility="{Binding HasReviews, Converter={StaticResource Show}}">
+                    <Ellipse x:Name="ReviewDot" Width="8" Height="8" Fill="{StaticResource HSuccess}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Reviews}" Style="{StaticResource HCaption}" />
+                </StackPanel>
+                <TextBlock x:Name="Fps" Text="{Binding ExpectedText}" Style="{StaticResource HCaption}" Visibility="{Binding HasPrediction, Converter={StaticResource Show}}" />
             </StackPanel>
-            <TextBlock Text="{Binding PriceLine}" Style="{StaticResource HCaption}" Foreground="{StaticResource HText}" FontWeight="SemiBold" Margin="18,4,0,0"
-                       Visibility="{Binding HasOffers, Converter={StaticResource Show}}" />
         </StackPanel>
         <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding HasPrediction}" Value="False">
-                <Setter TargetName="Dot" Property="Fill" Value="{StaticResource HFaint}" />
+            <DataTrigger Binding="{Binding ReviewsGood}" Value="False">
+                <Setter TargetName="ReviewDot" Property="Fill" Value="{StaticResource HWarning}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Installed}" Value="True">
+                <Setter TargetName="Price" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Library" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Owned}" Value="True">
+                <Setter TargetName="Price" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Library" Property="Visibility" Value="Visible" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
@@ -141,7 +180,15 @@
                     </Border>
                 </Grid>
                 <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource HBody}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding LaunchLine}" Style="{StaticResource HBodyDim}" FontSize="19" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Grid Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Path Data="{Binding StoreIcon}" Fill="{StaticResource HDim}" Stretch="Uniform" Width="18" Height="18" VerticalAlignment="Center" Margin="0,0,12,0"
+                          AutomationProperties.Name="{Binding StoreName}" />
+                    <TextBlock Grid.Column="1" Text="{Binding LaunchLine}" Style="{StaticResource HBodyDim}" FontSize="19" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
                 <TextBlock Grid.Column="3" Text="{Binding PlayedText}" Style="{StaticResource HBodyDim}" FontSize="19" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            Visibility="{Binding IsDownloading, Converter={StaticResource Hide}}" />
                 <StackPanel Grid.Column="3" Grid.ColumnSpan="2" VerticalAlignment="Center" Margin="0,0,24,0" Visibility="{Binding IsDownloading, Converter={StaticResource Show}}">
@@ -158,6 +205,8 @@
     <DataTemplate x:Key="RailTemplate">
         <StackPanel Margin="0,0,0,20">
             <StackPanel Orientation="Horizontal" Margin="64,0,0,0">
+                <Path Data="{Binding Icon}" Fill="{StaticResource HText}" Stretch="Uniform" Width="24" Height="24" VerticalAlignment="Center" Margin="0,0,14,0"
+                      Visibility="{Binding HasIcon, Converter={StaticResource Show}}" />
                 <TextBlock Text="{Binding Title}" Style="{StaticResource HH2}" />
                 <TextBlock Text="{Binding Note}" Style="{StaticResource HCaption}" Margin="18,0,0,3" VerticalAlignment="Bottom"
                            Visibility="{Binding HasNote, Converter={StaticResource Show}}" />
@@ -192,7 +241,7 @@
                            Visibility="{Binding HasNote, Converter={StaticResource Show}}" />
             </StackPanel>
             <ScrollViewer Style="{StaticResource HScroll}" hub:HubFocus.Rail="True" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource DiscoverTile}" hub:HubFocus.Group="{Binding Title}" Padding="64,22,64,30">
+                <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource StoreTile}" hub:HubFocus.Group="{Binding Title}" Padding="64,22,64,30">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Horizontal" />

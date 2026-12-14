@@ -43,6 +43,10 @@ sealed class GameManager : IDisposable
         Steam = new SteamAccount(dataDir, () => Shelf, live: demoLibrary == null);
         Steam.OwnedChanged += () => Changed?.Invoke();
         if (Steam.Downloads != null) Steam.Downloads.Finished += _ => RescanLibrary();
+        Gog = new GogAccount(dataDir, () => Shelf, live: demoLibrary == null);
+        Gog.OwnedChanged += () => Changed?.Invoke();
+        Gog.Finished += _ => RescanLibrary();
+        Gog.Uninstalled += _ => RescanLibrary();
         _detector = new GameDetector(_cfg, watch: demoLibrary == null);
         _detector.GameStarted += OnStarted;
         _detector.GameStopped += OnStopped;
@@ -83,6 +87,9 @@ sealed class GameManager : IDisposable
     public MetadataCache Metadata { get; }
     public LibraryStore Shelf { get; private set; }
     public SteamAccount Steam { get; }
+    public GogAccount Gog { get; }
+
+    public List<StoreDownload> Downloads => Steam.State.Downloads.Concat(Gog.State.Downloads).ToList();
 
     public void UseSharedStore() => Shelf = new LibraryStore(Identity?.Store);
 
@@ -376,6 +383,7 @@ sealed class GameManager : IDisposable
     public void Dispose()
     {
         Steam.Dispose();
+        Gog.Dispose();
         _detector.Dispose();
     }
 }

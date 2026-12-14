@@ -6,7 +6,7 @@ namespace ZerkSense5;
 
 enum CommunityChoice { Undecided, Accepted, Declined }
 
-sealed class Config
+sealed partial class Config
 {
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -32,6 +32,7 @@ sealed class Config
     public int AudioHapticsCutoff { get; set; } = 120;
     public int AudioHapticsGate { get; set; } = 5;
     public int AudioHapticsSmoothness { get; set; } = 80;
+    public bool AudioHapticsHitsOnly { get; set; }
 
     public bool AutoXboxMode { get; set; } = true;
     public int RumbleStyle { get; set; }
@@ -64,7 +65,7 @@ sealed class Config
 
     public bool ShowOverlay { get; set; } = true;
     public int OverlaySeconds { get; set; } = 8;
-    public bool DetectFullscreenApps { get; set; } = true;
+    public bool DetectFullscreenApps { get; set; }
     public bool ShowPerfOverlay { get; set; }
     public bool InGameOverlay { get; set; } = true;
     public bool RecordPerformance { get; set; } = true;
@@ -103,7 +104,9 @@ sealed class Config
     public bool CommunityAutoSend { get; set; } = true;
     public bool CommunityIncludeSettings { get; set; } = true;
     public bool CommunityPredictions { get; set; } = true;
+    public string StoreRegion { get; set; } = "";
     public bool SkipSetupPrompt { get; set; }
+    public bool Onboarded { get; set; }
     public bool AutoCheckUpdates { get; set; } = true;
     public bool? IncludePrereleases { get; set; }
     public string? SkippedVersion { get; set; }
@@ -119,7 +122,9 @@ sealed class Config
         Config cfg;
         if (File.Exists(path))
         {
-            cfg = JsonSerializer.Deserialize<Config>(File.ReadAllText(path), Json) ?? new Config();
+            string text = File.ReadAllText(path);
+            cfg = JsonSerializer.Deserialize<Config>(text, Json) ?? new Config();
+            if (!HasProperty(text, "onboarded")) cfg.DetectFullscreenApps = false;
         }
         else
         {
@@ -129,6 +134,21 @@ sealed class Config
         cfg.Validate();
         cfg._path = path;
         return cfg;
+    }
+
+    partial void ValidateStore();
+
+    internal static bool HasProperty(string json, string name)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.EnumerateObject().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public event Action? Saved;
@@ -150,6 +170,8 @@ sealed class Config
     void Validate()
     {
         SteamGridDbKey = SteamGridDbKey?.Trim() ?? "";
+        StoreRegion ??= "";
+        ValidateStore();
         if (float.IsNaN(HapticsGain) || HapticsGain < 1.0f || HapticsGain > 2.0f) HapticsGain = 1.0f;
         if (SpeakerSelect is < 0 or > 3) SpeakerSelect = 0;
         if (MicSelect is < 0 or > 3) MicSelect = 0;
@@ -158,7 +180,7 @@ sealed class Config
         if (AudioBufferLength is < 16 or > 128) AudioBufferLength = 48;
 
         if (AudioHapticsMode is < 0 or > 2) AudioHapticsMode = 1;
-        AudioHapticsIntensity = Math.Clamp(AudioHapticsIntensity, 0, 300);
+        AudioHapticsIntensity = Math.Clamp(AudioHapticsIntensity, 0, AudioHaptics.MaxIntensity);
         AudioHapticsCutoff = Math.Clamp(AudioHapticsCutoff, 30, 250);
         AudioHapticsGate = Math.Clamp(AudioHapticsGate, 0, 30);
         AudioHapticsSmoothness = Math.Clamp(AudioHapticsSmoothness, 20, 400);

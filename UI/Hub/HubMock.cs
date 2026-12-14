@@ -1,3 +1,5 @@
+using ZerkSense5.Pricing;
+
 namespace ZerkSense5.UI.Hub;
 
 static class HubMock
@@ -138,76 +140,60 @@ static class HubMock
             Description = "Think with portals through Aperture Science, alone or with a friend.", Installed = false, Owned = true, Pad = PadSupport.Xbox, Hours = 14 },
     ];
 
+    static PriceQuote Sample(int steamAppId, string slug, decimal retail, decimal keyshops, decimal lowRetail, decimal lowKeyshops) =>
+        new(steamAppId, "", $"https://gg.deals/game/{slug}/", retail, keyshops, lowRetail, lowKeyshops, "EUR", DateTimeOffset.UtcNow.AddMinutes(-20));
+
+    public static (List<HubGame> Games, List<HubGame> Featured, List<HubRail> Rails) DiscoverPage()
+    {
+        var games = Discover();
+        HubGame G(int id) => games.First(g => g.SteamAppId == id);
+        var featured = new[] { 1903340, 2322010, 2124490, 2379780, 2420110 }.Select(G).ToList();
+        var rails = new List<HubRail>
+        {
+            new("Recommended for you", new[] { 1817190, 2183900, 2909400, 1774580, 2246340 }.Select(G).ToList(), note: "From the games you play most"),
+            new("Because you played ELDEN RING", new[] { 1774580, 2246340, 2909400, 2420110 }.Select(G).ToList()),
+            new("Top rated Action RPG", new[] { 2909400, 1903340, 2420110, 2246340 }.Select(G).ToList(), note: "A tag you play a lot"),
+            new("Top sellers", new[] { 2246340, 2183900, 1971870, 1364780, 2379780, 2322010 }.Select(G).ToList(), note: "On Steam this week"),
+        };
+        return (games, featured, rails);
+    }
+
     public static List<HubGame> Discover() =>
     [
-        new() { Key = "steam:2322010", Title = "God of War Ragnarök", SteamAppId = 2322010, Year = 2024, Genre = "Action adventure", Developer = "Santa Monica Studio, Jetpack", Publisher = "PlayStation Publishing",
+        new() { Key = "steam:2322010", Tags = "Action · Adventure · Story Rich", Reviews = "Overwhelmingly Positive", ReviewPercent = 95, Reason = "Because you played God of War", Title = "God of War Ragnarök", SteamAppId = 2322010, Year = 2024, Genre = "Action adventure", Developer = "Santa Monica Studio, Jetpack", Publisher = "PlayStation Publishing",
             Description = "Kratos and Atreus face the end of the Nine Realms as Fimbulwinter takes hold.", Installed = false, Pad = PadSupport.DualSenseFull,
-            Engine = "Santa Monica engine", Tech = ["DLSS 3", "FSR 3", "XeSS", "HDR"], Expected = (92, 110, 101), Contributors = 118, Confidence = "High", Offers =
-            [
-                new("GamersGate", "Standard", 34.16m, 59.99m, false, "-15% with code HOLA15GGD"),
-                new("Fanatical", "Standard", 36.29m, 59.99m, false),
-                new("GamersGate", "Digital Deluxe", 39.86m, 69.99m, false),
-                new("JoyBuggy", "Standard", 40.19m, 59.99m, false),
-                new("GameBoost", "Standard, Steam ROW", 27.87m, 59.99m, true, "-14% with code GGDEALS14", "about 1,23€ fee"),
-                new("Driffle", "Standard, Steam Global", 28.10m, 59.99m, true, null, "about 2,03€ fee"),
-                new("GameBoost", "Standard, Steam Europe", 29.07m, 59.99m, true, "-14% with code GGDEALS14", "about 1,27€ fee"),
-            ],
-            LowOfficial = 32.55m, LowKeyshop = 27.17m, LowWhen = "4 months ago" },
-        new() { Key = "steam:2420110", Title = "Horizon Forbidden West", SteamAppId = 2420110, Year = 2024, Genre = "Action RPG", Developer = "Guerrilla, Nixxes", Publisher = "PlayStation Publishing",
+            Engine = "Santa Monica engine", Tech = ["DLSS 3", "FSR 3", "XeSS", "HDR"], Expected = (92, 110, 101), Contributors = 118, Confidence = "High", Price = Sample(2322010, "god-of-war-ragnarok", 34.16m, 27.17m, 32.55m, 27.17m) },
+        new() { Key = "steam:2420110", Tags = "Open World · Action RPG · Post-apocalyptic", Reviews = "Very Positive", ReviewPercent = 89, Reason = "Because you played Ghost of Tsushima", Title = "Horizon Forbidden West", SteamAppId = 2420110, Year = 2024, Genre = "Action RPG", Developer = "Guerrilla, Nixxes", Publisher = "PlayStation Publishing",
             Description = "Aloy heads west into a land of machines and storms to find the source of a spreading blight.", Installed = false, Pad = PadSupport.DualSenseFull,
-            Engine = "Decima", Tech = ["DLSS 3", "FSR 3", "XeSS", "HDR"], Expected = (84, 102, 93), Contributors = 141, Confidence = "High", Offers =
-            [
-                new("GamersGate", "Complete Edition", 25.50m, 59.99m, false, "-15% with code HOLA15GGD"),
-                new("Fanatical", "Complete Edition", 26.99m, 59.99m, false),
-                new("Gamebillet", "Complete Edition", 30.00m, 59.99m, false),
-                new("JoyBuggy", "Complete Edition", 30.00m, 59.99m, false),
-                new("Best keyshop offer", "Complete Edition, Steam Global", 20.49m, 59.99m, true),
-            ],
-            LowOfficial = 24.46m, LowKeyshop = 19.79m, LowWhen = "4 to 5 months ago" },
-        new() { Key = "steam:2246340", Title = "Monster Hunter Wilds", SteamAppId = 2246340, Year = 2025, Genre = "Action RPG", Developer = "Capcom", Publisher = "Capcom",
+            Engine = "Decima", Tech = ["DLSS 3", "FSR 3", "XeSS", "HDR"], Expected = (84, 102, 93), Contributors = 141, Confidence = "High", Price = Sample(2420110, "horizon-forbidden-west-complete-edition", 25.50m, 20.49m, 24.46m, 19.79m) },
+        new() { Key = "steam:2246340", Tags = "Action · Hunting · Co-op", Reviews = "Mixed", ReviewPercent = 68, Reason = "Because you played ELDEN RING", Title = "Monster Hunter Wilds", SteamAppId = 2246340, Year = 2025, Genre = "Action RPG", Developer = "Capcom", Publisher = "Capcom",
             Description = "Hunters track living ecosystems across the Forbidden Lands, where weather changes the hunt.", Installed = false, Pad = PadSupport.PlayStation,
-            Engine = "RE Engine", Tech = ["DLSS 3", "FSR 3", "Ray tracing"], Expected = (52, 68, 61), Contributors = 260, Confidence = "Medium", Offers =
-            [
-                new("Zapagames", "Standard", 23.59m, 39.99m, false),
-                new("GamersGate", "Standard", 25.49m, 39.99m, false, "-15% with code HOLA15GGD"),
-                new("WinGameStore", "Standard", 25.70m, 39.99m, false),
-                new("Player.land", "Standard", 26.99m, 39.99m, false),
-                new("GameBoost", "Standard, Steam Europe", 19.18m, 39.99m, true),
-            ],
-            LowOfficial = 16.79m, LowKeyshop = 11.80m, LowWhen = "2 months ago" },
-        new() { Key = "steam:1903340", Title = "Clair Obscur: Expedition 33", SteamAppId = 1903340, Year = 2025, Genre = "RPG", Developer = "Sandfall Interactive", Publisher = "Kepler Interactive",
+            Engine = "RE Engine", Tech = ["DLSS 3", "FSR 3", "Ray tracing"], Expected = (52, 68, 61), Contributors = 260, Confidence = "Medium", Price = Sample(2246340, "monster-hunter-wilds", 23.59m, 19.18m, 16.79m, 11.80m) },
+        new() { Key = "steam:1903340", Tags = "RPG · Turn-Based Combat · Story Rich", Reviews = "Overwhelmingly Positive", ReviewPercent = 96, Reason = "Because you played Baldur's Gate 3", Title = "Clair Obscur: Expedition 33", SteamAppId = 1903340, Year = 2025, Genre = "RPG", Developer = "Sandfall Interactive", Publisher = "Kepler Interactive",
             Description = "Each year the Paintress erases everyone of a certain age; Expedition 33 sets out to stop her.", Installed = false, Pad = PadSupport.PlayStation,
-            Engine = "Unreal Engine 5", Tech = ["DLSS 3", "FSR 3", "XeSS"], Expected = (70, 86, 78), Contributors = 77, Confidence = "Medium", Offers =
-            [
-                new("Zapagames", "Standard", 32.05m, 49.99m, false),
-                new("Gamesplanet US", "Standard", 34.81m, 49.99m, false),
-                new("Gamesplanet DE", "Standard", 36.99m, 49.99m, false),
-                new("Gamesplanet FR", "Standard", 36.99m, 49.99m, false),
-                new("Best keyshop offer", "Standard, Steam", 19.78m, 49.99m, true),
-            ],
-            LowOfficial = 21.57m, LowKeyshop = 17.58m, LowWhen = "3 to 8 months ago" },
-        new() { Key = "steam:2124490", Title = "SILENT HILL 2", SteamAppId = 2124490, Year = 2024, Genre = "Survival horror", Developer = "Bloober Team", Publisher = "Konami",
+            Engine = "Unreal Engine 5", Tech = ["DLSS 3", "FSR 3", "XeSS"], Expected = (70, 86, 78), Contributors = 77, Confidence = "Medium", Price = Sample(1903340, "clair-obscur-expedition-33", 32.05m, 19.78m, 21.57m, 17.58m) },
+        new() { Key = "steam:2124490", Tags = "Psychological Horror · Survival Horror · Remake", Reviews = "Very Positive", ReviewPercent = 90, Reason = "Because you played Resident Evil 4", Title = "SILENT HILL 2", SteamAppId = 2124490, Year = 2024, Genre = "Survival horror", Developer = "Bloober Team", Publisher = "Konami",
             Description = "James Sunderland comes to Silent Hill after a letter from his wife, who died three years ago.", Installed = false, Pad = PadSupport.DualSenseFull,
-            Engine = "Unreal Engine 5", Tech = ["DLSS 3", "FSR 3", "Ray tracing"], Expected = (55, 70, 62), Contributors = 93, Confidence = "Medium" },
-        new() { Key = "steam:1817190", Title = "Marvel's Spider-Man: Miles Morales", SteamAppId = 1817190, Year = 2022, Genre = "Action", Developer = "Insomniac Games, Nixxes", Publisher = "PlayStation Publishing",
+            Engine = "Unreal Engine 5", Tech = ["DLSS 3", "FSR 3", "Ray tracing"], Expected = (55, 70, 62), Contributors = 93, Confidence = "Medium", Price = Sample(2124490, "silent-hill-2", 34.99m, 27.40m, 34.99m, 27.40m) },
+        new() { Key = "steam:1817190", Tags = "Action · Open World · Superhero", Reviews = "Very Positive", ReviewPercent = 91, Reason = "Because you played Marvel's Spider-Man Remastered", Title = "Marvel's Spider-Man: Miles Morales", SteamAppId = 1817190, Year = 2022, Genre = "Action", Developer = "Insomniac Games, Nixxes", Publisher = "PlayStation Publishing",
             Description = "Miles Morales protects a snowed-in Harlem while learning what kind of Spider-Man he wants to be.", Installed = false, Pad = PadSupport.DualSenseFull,
             Engine = "Insomniac engine", Tech = ["DLSS 3", "FSR 2", "Ray tracing"], Expected = (108, 128, 118), Contributors = 112, Confidence = "High" },
-        new() { Key = "steam:2183900", Title = "Warhammer 40,000: Space Marine 2", SteamAppId = 2183900, Year = 2024, Genre = "Action", Developer = "Saber Interactive", Publisher = "Focus Entertainment",
+        new() { Key = "steam:2183900", Tags = "Action · Co-op · Third-Person Shooter", Reviews = "Very Positive", ReviewPercent = 84, Reason = "Because you played HELLDIVERS 2", Title = "Warhammer 40,000: Space Marine 2", SteamAppId = 2183900, Year = 2024, Genre = "Action", Developer = "Saber Interactive", Publisher = "Focus Entertainment",
             Description = "Lieutenant Titus leads Ultramarines against Tyranid swarms across the Imperium.", Installed = false, Pad = PadSupport.Xbox,
-            Engine = "Swarm", Tech = ["DLSS 3", "FSR 3"], Expected = (64, 80, 72), Contributors = 128, Confidence = "High" },
-        new() { Key = "steam:2379780", Title = "Balatro", SteamAppId = 2379780, Year = 2024, Genre = "Deckbuilder", Developer = "LocalThunk", Publisher = "Playstack",
+            Engine = "Swarm", Tech = ["DLSS 3", "FSR 3"], Expected = (64, 80, 72), Contributors = 128, Confidence = "High", Price = Sample(2183900, "warhammer-40000-space-marine-2", 29.99m, 22.10m, 29.99m, 21.55m) },
+        new() { Key = "steam:2379780", Tags = "Roguelike Deckbuilder · Card Game · Strategy", Reviews = "Overwhelmingly Positive", ReviewPercent = 97, Reason = "Because you played Hades", Title = "Balatro", SteamAppId = 2379780, Year = 2024, Genre = "Deckbuilder", Developer = "LocalThunk", Publisher = "Playstack",
             Description = "A poker-themed roguelike about building absurd hands with jokers that bend the rules.", Installed = false, Pad = PadSupport.Xbox,
-            Engine = "LÖVE", Api = "OpenGL", Expected = (144, 240, 200), Contributors = 51, Confidence = "Medium" },
-        new() { Key = "steam:1774580", Title = "STAR WARS Jedi: Survivor", SteamAppId = 1774580, Year = 2023, Genre = "Action adventure", Developer = "Respawn", Publisher = "Electronic Arts",
+            Engine = "LÖVE", Api = "OpenGL", Expected = (144, 240, 200), Contributors = 51, Confidence = "Medium", Price = Sample(2379780, "balatro", 9.99m, 7.12m, 9.99m, 7.12m) },
+        new() { Key = "steam:1774580", Tags = "Action-Adventure · Souls-like · Sci-fi", Reviews = "Mostly Positive", ReviewPercent = 75, Reason = "Because you played Sekiro: Shadows Die Twice", Title = "STAR WARS Jedi: Survivor", SteamAppId = 1774580, Year = 2023, Genre = "Action adventure", Developer = "Respawn", Publisher = "Electronic Arts",
             Description = "Cal Kestis keeps one step ahead of the Empire as the galaxy darkens.", Installed = false, Pad = PadSupport.DualSense,
             Engine = "Unreal Engine 4", Tech = ["FSR 2", "Ray tracing"], Expected = null, Contributors = 3, Confidence = "" },
-        new() { Key = "steam:2909400", Title = "FINAL FANTASY VII REBIRTH", SteamAppId = 2909400, Year = 2025, Genre = "Action RPG", Developer = "Square Enix", Publisher = "Square Enix",
+        new() { Key = "steam:2909400", Tags = "Action RPG · JRPG · Story Rich", Reviews = "Very Positive", ReviewPercent = 92, Reason = "Top rated Action RPG", Title = "FINAL FANTASY VII REBIRTH", SteamAppId = 2909400, Year = 2025, Genre = "Action RPG", Developer = "Square Enix", Publisher = "Square Enix",
             Description = "Cloud and his friends leave Midgar behind and follow Sephiroth across a vast world.", Installed = false, Pad = PadSupport.DualSenseFull,
             Engine = "Unreal Engine 4", Tech = ["DLSS 3", "HDR"], Expected = (78, 96, 88), Contributors = 66, Confidence = "Medium" },
-        new() { Key = "steam:1971870", Title = "Mortal Kombat 1", SteamAppId = 1971870, Year = 2023, Genre = "Fighting", Developer = "NetherRealm", Publisher = "Warner Bros. Games",
+        new() { Key = "steam:1971870", Tags = "Fighting · Martial Arts · Multiplayer", Reviews = "Mixed", ReviewPercent = 60, Reason = "", Title = "Mortal Kombat 1", SteamAppId = 1971870, Year = 2023, Genre = "Fighting", Developer = "NetherRealm", Publisher = "Warner Bros. Games",
             Description = "Liu Kang reshapes history in a rebooted timeline of the fighting series.", Installed = false, Pad = PadSupport.PlayStation,
             Engine = "Unreal Engine 4", Tech = ["60 fps cap"], Expected = (60, 60, 60), Contributors = 45, Confidence = "Medium" },
-        new() { Key = "steam:1364780", Title = "Street Fighter 6", SteamAppId = 1364780, Year = 2023, Genre = "Fighting", Developer = "Capcom", Publisher = "Capcom",
+        new() { Key = "steam:1364780", Tags = "Fighting · Arcade · Multiplayer", Reviews = "Very Positive", ReviewPercent = 86, Reason = "", Title = "Street Fighter 6", SteamAppId = 1364780, Year = 2023, Genre = "Fighting", Developer = "Capcom", Publisher = "Capcom",
             Description = "World Tour, Battle Hub and Fighting Ground in one package, with modern and classic controls.", Installed = false, Pad = PadSupport.PlayStation,
             Engine = "RE Engine", Tech = ["60 fps cap"], Expected = (60, 60, 60), Contributors = 80, Confidence = "High" },
     ];

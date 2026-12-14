@@ -348,6 +348,23 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         set { _cfg.CouchReducedMotion = value; Saved(); }
     }
 
+    public const int StorePage = 4;
+
+    public bool StoreEnabled => Hub.HubFeatures.Store;
+
+    public bool OnStore => _page == StorePage;
+
+    partial void EnsureStore();
+
+    partial void AddStoreShots(List<(string Name, Action Set, int Settle)> shots);
+
+    public List<(string Name, Action Set, int Settle)> StoreShots()
+    {
+        var shots = new List<(string Name, Action Set, int Settle)>();
+        AddStoreShots(shots);
+        return shots;
+    }
+
     public int PlayResolution
     {
         get => _cfg.PlayResolution;
@@ -429,6 +446,9 @@ sealed partial class MainViewModel : INotifyPropertyChanged
     });
     public ICommand OpenSetup { get; }
     public event Action? SetupRequested;
+    public ICommand OpenOnboarding => _openOnboarding ??= new Relay(_ => OnboardingRequested?.Invoke());
+    ICommand? _openOnboarding;
+    public event Action? OnboardingRequested;
     public ICommand OpenHub { get; }
     public event Action? HubRequested;
     public ICommand SetColor { get; }

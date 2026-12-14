@@ -6,10 +6,13 @@ sealed class AudioHaptics : IHapticsSource
     const double CarrierHz = 90;
     const int RingSize = HapticsMixer.Rate / 5;
     const int TargetLatency = HapticsMixer.Rate * 30 / 1000;
+    public const int MaxIntensity = 200;
+    const double HitRelease = 30, HitAverage = 300, HitMargin = 1.15, HitBoost = 2.5;
 
     readonly Config _cfg;
     readonly HapticsMixer _mixer;
     readonly Biquad[] _lowL = [new(), new()], _lowR = [new(), new()];
+    readonly Hits _hitsL = new(), _hitsR = new();
     double _envL, _envR, _carrier;
     int _decimate;
     float _cutoff;
@@ -47,16 +50,23 @@ sealed class AudioHaptics : IHapticsSource
         double attack = Coef(3), release = Coef(Math.Clamp(_cfg.Now.AudioHapticsSmoothness, 20, 400));
         double gate = _cfg.Now.AudioHapticsGate / 100.0 * 0.1;
         double gain = _cfg.Now.AudioHapticsIntensity / 100.0 * 6;
+        bool hitsOnly = _cfg.Now.AudioHapticsHitsOnly;
+        double hitRelease = Coef(HitRelease), average = Coef(HitAverage);
         int n = frames.Length / 2;
         float level = 0;
         lock (_lock)
         {
             for (int i = 0; i < n; i++)
             {
-                double l = _lowL[1].Run(_lowL[0].Run(frames[i * 2]));
-                double r = _lowR[1].Run(_lowR[0].Run(frames[i * 2 + 1]));
-                _envL = Follow(_envL, Math.Abs(l), attack, release);
-                _envR = Follow(_envR, Math.Abs(r), attack, release);
+                double l = Math.Abs(_lowL[1].Run(_lowL[0].Run(frames[i * 2])));
+                double r = Math.Abs(_lowR[1].Run(_lowR[0].Run(frames[i * 2 + 1])));
+                if (hitsOnly)
+                {
+                    l = _hitsL.Run(l, attack, hitRelease, average);
+                    r = _hitsR.Run(r, attack, hitRelease, average);
+                }
+                _envL = Follow(_envL, l, attack, release);
+                _envR = Follow(_envR, r, attack, release);
                 if (++_decimate < Decimation) continue;
                 _decimate = 0;
 
@@ -113,8 +123,24 @@ sealed class AudioHaptics : IHapticsSource
         {
             _count = _read = _write = 0;
             _envL = _envR = 0;
+            _hitsL.Reset();
+            _hitsR.Reset();
         }
         Level = 0;
+    }
+
+    internal sealed class Hits
+    {
+        double _fast, _slow;
+
+        public double Run(double x, double attack, double release, double average)
+        {
+            _fast = Follow(_fast, x, attack, release);
+            _slow += (_fast - _slow) * average;
+            return Math.Max(0, _fast - _slow * HitMargin) * HitBoost;
+        }
+
+        public void Reset() => _fast = _slow = 0;
     }
 
     void UpdateFilters()

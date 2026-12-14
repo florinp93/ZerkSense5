@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using ZerkSense5.Games;
@@ -36,15 +37,27 @@ partial class MainViewModel
 
     public ICommand UninstallSelected => _uninstallSelected ??= new Relay(_ =>
     {
-        if (_selected != null) SteamUi.Uninstall(_selected.Key);
+        if (_selected != null) UninstallGame(_selected);
     });
     ICommand? _uninstallSelected;
 
     public ICommand UninstallOf => _uninstallOf ??= new Relay(p =>
     {
-        if (p is GameListItem item) SteamUi.Uninstall(item.Key);
+        if (p is GameListItem item) UninstallGame(item);
     });
     ICommand? _uninstallOf;
+
+    void UninstallGame(GameListItem item)
+    {
+        if (!GogUninstall.Handles(item.Key))
+        {
+            SteamUi.Uninstall(item.Key);
+            return;
+        }
+        var answer = MessageBox.Show(Application.Current.MainWindow, GogUninstall.Warning(item.Name), $"Uninstall {item.Name}?",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Yes) UninstallGog(item.Key);
+    }
 
     public ICommand RemoveFromLibrary => _removeFromLibrary ??= new Relay(p =>
     {
@@ -82,7 +95,7 @@ partial class MainViewModel
     public bool SelectedRunning => _selected != null && _games.Current?.Game.Key == _selected.Key;
     public bool SelectedStarting => _selected != null && _starting == _selected.Key && !SelectedRunning;
     public bool SelectedInstalled => _selected?.Installed != false;
-    StoreDownload? SelectedDownload => _selected == null ? null : Steam.Downloads.FirstOrDefault(d => d.Key == _selected.Key);
+    StoreDownload? SelectedDownload => _selected == null ? null : Downloads.FirstOrDefault(d => d.Key == _selected.Key);
     public bool SelectedDownloading => SelectedDownload != null;
     public double SelectedDownloadProgress => SelectedDownload?.Progress ?? 0;
     public string SelectedDownloadText => SelectedDownload?.Line ?? "";

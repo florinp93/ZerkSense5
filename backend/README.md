@@ -25,6 +25,7 @@ npm run check
 
 1. Create the database: `npx wrangler d1 create zerksense5`, and put the `database_id` it prints into `wrangler.jsonc`.
 2. Set the rate-limit secret: `npx wrangler secret put RATE_SECRET` (any long random string).
+   For Store prices also set the GG.deals API key: `npx wrangler secret put GGDEALS_KEY`. Without it `/v1/prices` serves only what is already cached.
 3. `npm run migrate:remote`, then `npm run deploy`.
 
 ## API
@@ -40,6 +41,7 @@ Every request except `/v1/health` needs `X-ZS5-Schema: 1`; anything else gets `4
 | GET | `/v1/contributor/sessions?before=` | token | Your sessions, 50 per page |
 | DELETE | `/v1/contributor/sessions/{id}` | token | Delete one of your sessions |
 | DELETE | `/v1/contributor` | token | Delete all your sessions and revoke the token |
+| GET | `/v1/prices?region=eu&steam=420,730` | | GG.deals lowest prices for up to 100 Steam app ids |
 
 Release ids: `steam`, `gog` (numbers), `epic`, `pcgw` (page title), `serial` (disc serial such as `BLUS-30179`), `rom` (`platform:sha1`).
 
@@ -53,13 +55,20 @@ Release ids: `steam`, `gog` (numbers), `epic`, `pcgw` (page title), `serial` (di
 | New releases per IP | 200 per day |
 | All sessions | `DAILY_SESSION_BUDGET` per day (6000), then `503` with `Retry-After` |
 | Body | 32 KB |
+| GG.deals ids fetched per IP | 600 per day; past that only cached prices are served |
 
 IP addresses are never stored. Rate limits use an HMAC of the IP with a key that changes every day; those rows are deleted the next day.
+
+## Prices
+
+`/v1/prices` answers from the `prices` table and asks GG.deals (`api.gg.deals/v1/prices/by-steam-app-id/`) only for ids it has never seen or whose row is older than an hour (a day for ids GG.deals does not list), in one request of up to 100 ids. GG.deals allows 100 ids a minute and 1000 an hour per key: the `x-ratelimit-remaining` and `x-ratelimit-reset` headers are kept in `ggdeals_budget`, a fetch never asks for more than remains, and after a 429 nothing is fetched until the reset. Old rows are served while GG.deals cannot be asked; ids with no row at all are listed in `pending`. The key is never sent to clients, and clients send only Steam ids and a region.
+
+Answer: `{ "region": "eu", "source": "GG.deals", "prices": { "420": { "title", "url", "currentRetail", "currentKeyshops", "historicalRetail", "historicalKeyshops", "currency", "fetchedAt" }, "1": null }, "pending": [730] }`. Prices are decimal strings or null; `url` is always a `https://gg.deals/` page.
 
 ## Scheduled jobs
 
 - Every 30 minutes: recompute results for up to 100 changed cells. A cell is one release, GPU model, CPU model, resolution bucket and settings profile. Within a cell, sessions more than 3.5 modified z-scores from the median are marked as outliers once the cell has 8 sessions, and only the latest 3 sessions per token count.
-- Daily at 03:17 UTC: delete sessions older than 3 years and yesterday's rate-limit rows, and move pending sessions whose hardware has since been accepted or rejected.
+- Daily at 03:17 UTC: delete sessions older than 3 years, prices not refreshed for 30 days and yesterday's rate-limit rows, and move pending sessions whose hardware has since been accepted or rejected.
 
 ## Hardware moderation
 

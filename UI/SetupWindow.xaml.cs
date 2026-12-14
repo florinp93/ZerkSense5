@@ -32,7 +32,7 @@ public sealed class SetupItem : INotifyPropertyChanged
 
     public bool Selected
     {
-        get => _selected && !Installed;
+        get => _selected || Installed;
         set
         {
             _selected = value;
@@ -61,6 +61,39 @@ public sealed class SetupItem : INotifyPropertyChanged
         }
     }
 
+    internal async Task<bool> InstallAsync()
+    {
+        Busy = true;
+        bool done = false;
+        try
+        {
+            await DependencyInstaller.InstallAsync(Dependency, new Progress<string>(s => Status = s));
+            if (Installed)
+            {
+                Status = "Installed";
+                done = true;
+                Log.Info($"{Name} installed");
+            }
+            else if (!Status.StartsWith("The installer ended"))
+            {
+                Status = "The installer closed without installing.";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or IOException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
+        {
+            Status = "Couldn't install: " + ex.Message;
+            Log.Warn($"{Name} install failed: {ex.Message}");
+        }
+        Busy = false;
+        return done;
+    }
+
+    internal static List<SetupItem> Drivers(Config cfg) =>
+    [
+        new SetupItem(DependencyInstaller.Usbip, () => ZerkSense5.Usbip.Locate(cfg) != null),
+        new SetupItem(DependencyInstaller.HidHide, () => ZerkSense5.HidHide.Locate() != null),
+    ];
+
     void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     public void Refresh()
@@ -77,11 +110,7 @@ partial class SetupWindow : Window, INotifyPropertyChanged
     internal SetupWindow(Config cfg)
     {
         _cfg = cfg;
-        Items =
-        [
-            new SetupItem(DependencyInstaller.Usbip, () => ZerkSense5.Usbip.Locate(cfg) != null),
-            new SetupItem(DependencyInstaller.HidHide, () => ZerkSense5.HidHide.Locate() != null),
-        ];
+        Items = SetupItem.Drivers(cfg);
         foreach (var item in Items) item.PropertyChanged += (_, _) => Notify(nameof(CanInstall));
         DataContext = this;
         InitializeComponent();
@@ -91,7 +120,7 @@ partial class SetupWindow : Window, INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public List<SetupItem> Items { get; }
-    public bool CanInstall => !_working && Items.Any(i => i.Selected);
+    public bool CanInstall => !_working && Items.Any(i => i.Selected && !i.Installed);
     public string CloseText => Items.All(i => i.Installed) ? "Done" : "Not now";
 
     public bool DontAskAgain
@@ -118,30 +147,8 @@ partial class SetupWindow : Window, INotifyPropertyChanged
     {
         _working = true;
         Notify(nameof(CanInstall));
-        foreach (var item in Items.Where(i => i.Selected).ToList())
-        {
-            item.Busy = true;
-            try
-            {
-                await DependencyInstaller.InstallAsync(item.Dependency, new Progress<string>(s => item.Status = s));
-                if (item.Installed)
-                {
-                    item.Status = "Installed";
-                    _installedThisSession = true;
-                    Log.Info($"{item.Name} installed");
-                }
-                else if (!item.Status.StartsWith("The installer ended"))
-                {
-                    item.Status = "The installer closed without installing.";
-                }
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or IOException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
-            {
-                item.Status = "Couldn't install: " + ex.Message;
-                Log.Warn($"{item.Name} install failed: {ex.Message}");
-            }
-            item.Busy = false;
-        }
+        foreach (var item in Items.Where(i => i.Selected && !i.Installed).ToList())
+            if (await item.InstallAsync()) _installedThisSession = true;
         _working = false;
         foreach (var p in new[] { nameof(CanInstall), nameof(CloseText), nameof(Footer) }) Notify(p);
     }

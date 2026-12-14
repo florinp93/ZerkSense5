@@ -17,10 +17,12 @@ sealed partial class LibraryView : HubScreenView
             Filters.Children.Clear();
             _chips.Clear();
             BuildChips(vm);
+            BuildStoreChips(vm);
             vm.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(HubViewModel.Filter)) Paint(vm);
                 if (e.PropertyName == nameof(HubViewModel.FilterLabels)) BuildChips(vm);
+                if (e.PropertyName == nameof(HubViewModel.StoreChips)) BuildStoreChips(vm);
             };
         };
         SearchBox.PreviewMouseLeftButtonDown += (_, _) => Host?.FocusOn(SearchBox);
@@ -68,6 +70,35 @@ sealed partial class LibraryView : HubScreenView
             Filters.Children.Add(chip);
         }
         Paint(vm);
+    }
+
+    void BuildStoreChips(HubViewModel vm)
+    {
+        var chips = vm.StoreChips;
+        bool focused = StoreFilters.IsKeyboardFocusWithin;
+        int focusIndex = -1;
+        for (int i = 0; i < StoreFilters.Children.Count; i++)
+            if (StoreFilters.Children[i] is UIElement { IsKeyboardFocusWithin: true }) focusIndex = i;
+        StoreFilters.Children.Clear();
+        StoreFilters.Visibility = chips.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var filter in chips)
+        {
+            var chip = new Button { Style = (Style)FindResource("HChip"), Margin = new Thickness(0, 0, 12, 0), Tag = filter.Selected ? "On" : null, ToolTip = filter.Tip };
+            System.Windows.Automation.AutomationProperties.SetName(chip, filter.Name);
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            if (filter.Icon != null)
+            {
+                var icon = new System.Windows.Shapes.Path { Data = filter.Icon, Stretch = System.Windows.Media.Stretch.Uniform, Width = 18, Height = 18, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+                icon.SetBinding(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = chip });
+                content.Children.Add(icon);
+            }
+            content.Children.Add(new TextBlock { Text = filter.Name, VerticalAlignment = VerticalAlignment.Center });
+            chip.Content = content;
+            var kind = filter.Kind;
+            chip.Click += (_, _) => vm.StoreFilterKind = kind;
+            StoreFilters.Children.Add(chip);
+        }
+        if (focused && focusIndex >= 0 && focusIndex < StoreFilters.Children.Count && StoreFilters.Children[focusIndex] is FrameworkElement again) Host?.FocusOn(again);
     }
 
     void Paint(HubViewModel vm)

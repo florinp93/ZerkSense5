@@ -14,7 +14,7 @@ sealed partial class HubWindow : Window
 {
     static readonly (HubScreen Screen, string Name)[] AllDestinations =
     [
-        (HubScreen.Home, "Home"), (HubScreen.Library, "Library"), (HubScreen.Discover, "Discover"),
+        (HubScreen.Home, "Home"), (HubScreen.Library, "Library"), (HubScreen.Discover, "Store"),
         (HubScreen.Controllers, "Controllers"), (HubScreen.Performance, "Performance"), (HubScreen.MyPc, "My PC"),
     ];
 
@@ -23,6 +23,7 @@ sealed partial class HubWindow : Window
     readonly HubViewModel _vm;
     readonly FocusEngine _focus;
     readonly HubInput _input;
+    readonly PadPointer _pointer = new();
     readonly ObservableCollection<HubPrompt> _prompts = new();
     readonly Stack<HubScreen> _history = new();
     readonly DispatcherTimer _heroDwell = new() { Interval = TimeSpan.FromMilliseconds(180) };
@@ -37,10 +38,19 @@ sealed partial class HubWindow : Window
     FrameworkElement? _sheet;
     FrameworkElement? _beforeSheet;
     TextBox? _keyboardTarget;
+    HubScreenView? DiscoverScreen { get; set; }
+
+    partial void AddStoreScreen();
+
+    partial void FocusStoreSearch();
+
+    partial void OpenStoreKeyboard();
     Action<string>? _keyboardDone;
+    Action? _keyboardCancel;
+    DateTime _browserTextDone;
     HubGame? _keepGame;
     string? _keepGroup;
-    bool _shift;
+    bool _shift, _symbols;
 
     public Func<Task>? DesktopRequested;
     bool _leaving;
@@ -90,7 +100,67 @@ sealed partial class HubWindow : Window
 
     public bool OverlayOpen => _overlay?.IsVisible == true;
 
-    void UpdateInputActive() => _input.Active = IsActive || OverlayOpen || InGameMenu?.IsOpen == true;
+    void UpdateInputActive() => _input.Active = IsActive || OverlayOpen || InGameMenu?.IsOpen == true || _installerOpen;
+
+    bool _installerOpen;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint FindWindow(string? className, string? title);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(nint hwnd, int command);
+
+    DispatcherTimer? _installerFront;
+
+    void BringInstallerForward()
+    {
+        _installerFront?.Stop();
+        int tries = 0;
+        _installerFront = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _installerFront.Tick += (_, _) =>
+        {
+            nint wizard = FindWindow("TWizardForm", null);
+            if (wizard != 0)
+            {
+                ShowWindow(wizard, 9);
+                SetForegroundWindow(wizard);
+            }
+            if (wizard != 0 && GetForegroundWindow() == wizard || ++tries >= 40 || !_installerOpen) _installerFront?.Stop();
+        };
+        _installerFront.Start();
+    }
+
+    public void SetInstallerOpen(bool open)
+    {
+        if (_installerOpen == open) return;
+        _installerOpen = open;
+        UpdateInputActive();
+        UpdatePointer();
+        if (open)
+        {
+            ShowToast("Finish the installer with the controller: the left stick moves the pointer, Cross clicks, Triangle right-clicks.");
+            BringInstallerForward();
+        }
+        else
+        {
+            _installerFront?.Stop();
+            TakeForeground(this);
+        }
+    }
+
+    bool InstallerInput(Nav nav)
+    {
+        switch (nav)
+        {
+            case Nav.Accept or Nav.Secondary when _pointer.Active:
+                _pointer.Click(right: nav == Nav.Secondary);
+                return true;
+            case Nav.Up or Nav.Down:
+                _pointer.Scroll(nav == Nav.Down ? -120 : 120);
+                return true;
+            case Nav.QuickMenu:
+                return false;
+        }
+        return true;
+    }
 
     InGameMenu? _inGameMenu;
     public InGameMenu? InGameMenu
@@ -162,12 +232,17 @@ sealed partial class HubWindow : Window
         };
     }
 
-    void ShowInstall(HubGame game, InstallChoice choice) =>
-        ShowSheet($"Install {game.Title}", choice.Note, add =>
+    async void ShowInstall(HubGame game, InstallChoice choice)
+    {
+        string title = $"Install {game.Title}";
+        ShowSheet(title, $"{choice.Note} Checking the size...", add =>
         {
             foreach (var drive in choice.Offered) add("", drive.Line, () => _vm.InstallTo(game, drive));
             add("", "Cancel", () => { });
         });
+        string size = _vm.Live ? await _vm.Desktop.InstallSizeTextAsync(game.GogId, game.SteamAppId) : "Download size 12.4 GB.";
+        if (ContextTitle.Text == title) ContextMeta.Text = size.Length > 0 ? $"{choice.Note} {size}" : choice.Note;
+    }
 
     void ShowSheet(string title, string meta, Action<Action<string, string, Action>> fill)
     {
@@ -260,13 +335,40 @@ sealed partial class HubWindow : Window
         Resources["HAccent"] = new SolidColorBrush(_accentTo);
         _accentTimer.Tick += (_, _) => StepAccent();
         InitializeComponent();
+        AddStoreScreen();
         WireCommunity();
         DataContext = vm;
         _focus = new FocusEngine(Root);
         vm.LibraryChanging += KeepFocus;
         vm.LibraryChanged += () => Dispatcher.BeginInvoke(RestoreFocus, DispatcherPriority.Loaded);
         HubFocus.Engine = _focus;
-        _input = new HubInput(Dispatcher, vm.Pads);
+        _input = new HubInput(Dispatcher, vm.Pads) { Pointer = _pointer };
+        vm.Desktop.GogSignInRequested += SignInToGog;
+        vm.BrowseRequested += url =>
+        {
+            BrowserScreen.Intercept = null;
+            Go(HubScreen.Browser);
+            BrowserScreen.Open(url);
+        };
+        BrowserScreen.TextFieldFocused += (value, _) =>
+        {
+            if (_sheet != null || !_focus.PadMode || _vm.Screen != HubScreen.Browser || DateTime.UtcNow - _browserTextDone < TimeSpan.FromSeconds(1)) return;
+            AskText(value, text =>
+            {
+                _browserTextDone = DateTime.UtcNow;
+                BrowserScreen.SetFieldText(text);
+            }, () =>
+            {
+                _browserTextDone = DateTime.UtcNow;
+                BrowserScreen.LeaveField();
+            });
+        };
+        BrowserScreen.NoTextField += () => ShowToast("Click a text field first");
+        BrowserScreen.Copied += OnBrowserCopied;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(HubViewModel.Screen)) Dispatcher.BeginInvoke(UpdatePointer, DispatcherPriority.Loaded);
+        };
         Prompts.ItemsSource = _prompts;
 
         if (windowed)
@@ -303,7 +405,19 @@ sealed partial class HubWindow : Window
         };
         DesktopButton.Click += (_, _) => ToDesktop();
 
-        SizeChanged += (_, _) => Rescale();
+        TopBar.SizeChanged += (_, _) =>
+        {
+            if (!_fitting) Dispatcher.BeginInvoke(FitTopBar, DispatcherPriority.Loaded);
+        };
+        TopRight.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged && !_fitting) Dispatcher.BeginInvoke(FitTopBar, DispatcherPriority.Loaded);
+        };
+        SizeChanged += (_, _) =>
+        {
+            Rescale();
+            Dispatcher.BeginInvoke(UpdatePointer, DispatcherPriority.Loaded);
+        };
         Loaded += (_, _) =>
         {
             Rescale();
@@ -314,6 +428,7 @@ sealed partial class HubWindow : Window
         Closed += (_, _) =>
         {
             _input.Dispose();
+            _pointer.Dispose();
             _overlay?.Close();
         };
 
@@ -322,7 +437,7 @@ sealed partial class HubWindow : Window
         _input.Pressed += (nav, _) =>
         {
             _focus.PadUsed();
-            if (Mouse.OverrideCursor == null) Mouse.OverrideCursor = Cursors.None;
+            if (Mouse.OverrideCursor == null && _vm.Screen != HubScreen.Browser) Mouse.OverrideCursor = Cursors.None;
             if (InGameMenu?.IsOpen == true)
             {
                 InGameMenu.Handle(nav);
@@ -341,10 +456,15 @@ sealed partial class HubWindow : Window
         };
         vm.DisplayChanged += PlaceOnDisplay;
         SourceInitialized += (_, _) => PlaceOnDisplay();
-        Activated += (_, _) => UpdateInputActive();
+        Activated += (_, _) =>
+        {
+            UpdateInputActive();
+            UpdatePointer();
+        };
         Deactivated += (_, _) =>
         {
             UpdateInputActive();
+            UpdatePointer();
             if (SplashOpen && (GetAsyncKeyState(0x12) & 0x8000) != 0) HideSplash();
         };
         _input.ModeChanged += mode =>
@@ -355,7 +475,7 @@ sealed partial class HubWindow : Window
             if (mode is InputMode.PlayStation or InputMode.Xbox)
             {
                 _focus.PadUsed();
-                Mouse.OverrideCursor = Cursors.None;
+                if (_vm.Screen != HubScreen.Browser) Mouse.OverrideCursor = Cursors.None;
             }
         };
         _input.Scrolled += amount =>
@@ -368,6 +488,7 @@ sealed partial class HubWindow : Window
         };
         PreviewMouseDown += (_, _) =>
         {
+            if (PadPointer.Injected()) return;
             if (_input.Mode != InputMode.Mouse)
             {
                 _input.SetMode(InputMode.Mouse);
@@ -414,13 +535,49 @@ sealed partial class HubWindow : Window
     {
         HubScreen.Home => HomeScreen,
         HubScreen.Library => LibraryScreen,
-        HubScreen.Discover => DiscoverScreen,
+        HubScreen.Discover => DiscoverScreen ?? HomeScreen,
         HubScreen.Game => GameScreen,
         HubScreen.Controllers => ControllersScreen,
         HubScreen.Performance => PerformanceScreen,
         HubScreen.MyPc => MyPcScreen,
+        HubScreen.Browser => BrowserScreen,
         _ => SettingsScreen,
     };
+
+    int _topCompact = -1;
+    bool _fitting;
+
+    void FitTopBar()
+    {
+        double room = TopBar.ActualWidth;
+        if (room <= 0 || _fitting) return;
+        _fitting = true;
+        try
+        {
+            for (int level = 0; level <= 2; level++)
+            {
+                SetTopCompact(level);
+                TopBar.UpdateLayout();
+                if (TopLeft.ActualWidth + TopRight.ActualWidth + 32 <= room) return;
+            }
+        }
+        finally
+        {
+            _fitting = false;
+        }
+    }
+
+    void SetTopCompact(int level)
+    {
+        if (level == _topCompact) return;
+        _topCompact = level;
+        KofiLabel.Visibility = level >= 1 ? Visibility.Collapsed : Visibility.Visible;
+        KofiIcon.Margin = level >= 1 ? new Thickness(0) : new Thickness(0, 0, 10, 0);
+        KofiButton.Padding = level >= 1 ? new Thickness(14, 8, 14, 8) : new Thickness(20, 8, 20, 8);
+        DesktopLabel.Visibility = level >= 2 ? Visibility.Collapsed : Visibility.Visible;
+        DesktopIcon.Margin = level >= 2 ? new Thickness(0) : new Thickness(0, 0, 10, 0);
+        DesktopButton.Padding = level >= 2 ? new Thickness(14, 8, 14, 8) : new Thickness(20, 8, 20, 8);
+    }
 
     void Rescale()
     {
@@ -457,6 +614,49 @@ sealed partial class HubWindow : Window
         }, DispatcherPriority.Loaded);
         UpdateBackdrop();
         UpdatePrompts();
+    }
+
+    bool PopScreen()
+    {
+        if (_history.Count == 0) return false;
+        var previous = _history.Pop();
+        Current.Remembered = null;
+        Current.Visibility = Visibility.Collapsed;
+        _vm.Screen = previous;
+        var view = Current;
+        view.Visibility = Visibility.Visible;
+        foreach (var (b, i) in _navButtons.Select((b, i) => (b, i))) b.Tag = i == _vm.NavIndex ? "On" : null;
+        Enter(view);
+        UpdateBackdrop();
+        Dispatcher.BeginInvoke(() => _focus.Restore(view, view.Remembered), DispatcherPriority.Loaded);
+        return true;
+    }
+
+    void SignInToGog()
+    {
+        if (!BrowserView.Available)
+        {
+            ShowToast("GOG sign-in needs the Microsoft Edge WebView2 Runtime");
+            return;
+        }
+        BrowserScreen.Intercept = url =>
+        {
+            if (!GogAuth.IsRedirect(url)) return false;
+            BrowserScreen.Intercept = null;
+            if (GogAuth.CodeFrom(url) is { } code)
+            {
+                _vm.Desktop.GogCode(code);
+                ShowToast("Signing in to GOG");
+            }
+            else _vm.Desktop.GogSignInFailed("GOG didn't finish the sign-in. Try again.");
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_vm.Screen == HubScreen.Browser && !PopScreen()) Go(HubScreen.Settings);
+            });
+            return true;
+        };
+        Go(HubScreen.Browser);
+        BrowserScreen.Open(GogAuth.LoginUrl);
     }
 
     void Enter(FrameworkElement view)
@@ -530,6 +730,7 @@ sealed partial class HubWindow : Window
 
     void OnFocusChanged(FrameworkElement? current)
     {
+        if (current is Button { Tag: "featured", DataContext: HubGame featured }) _vm.Featured = featured;
         bool rails = _vm.Screen == HubScreen.Home && current is Button { DataContext: HubGame } && !IsIn(current, TopBar) && !IsHeroButton(current);
         if (rails != _inRails)
         {
@@ -625,6 +826,7 @@ sealed partial class HubWindow : Window
                 return;
             }
         }
+        if (_sheet == null && _vm.Screen == HubScreen.Browser && BrowserScreen.WebFocused && key != Key.Escape) return;
         bool typing = Keyboard.FocusedElement is TextBox && _sheet != KeyboardSheet;
         if (HubInput.FromKey(key, Keyboard.Modifiers, typing) is not { } nav) return;
         e.Handled = true;
@@ -733,6 +935,8 @@ sealed partial class HubWindow : Window
             HandleSheet(nav);
             return;
         }
+        if (_installerOpen && InstallerInput(nav)) return;
+        if (_vm.Screen == HubScreen.Browser && BrowserInput(nav)) return;
         var current = _focus.Current;
         switch (nav)
         {
@@ -746,20 +950,7 @@ sealed partial class HubWindow : Window
                 return;
             case Nav.Back:
                 if (Current.Back()) return;
-                if (_history.Count > 0)
-                {
-                    var previous = _history.Pop();
-                    Current.Remembered = null;
-                    Current.Visibility = Visibility.Collapsed;
-                    _vm.Screen = previous;
-                    var view = Current;
-                    view.Visibility = Visibility.Visible;
-                    foreach (var (b, i) in _navButtons.Select((b, i) => (b, i))) b.Tag = i == _vm.NavIndex ? "On" : null;
-                    Enter(view);
-                    UpdateBackdrop();
-                    Dispatcher.BeginInvoke(() => _focus.Restore(view, view.Remembered), DispatcherPriority.Loaded);
-                    return;
-                }
+                if (PopScreen()) return;
                 if (current != null && !IsIn(current, TopBar))
                 {
                     Current.Remembered = current;
@@ -780,6 +971,11 @@ sealed partial class HubWindow : Window
                     else _focus.Move(nav, TopBar);
                     return;
                 }
+                if (current != null && Current.Route(nav, current) is { } routed)
+                {
+                    _focus.Set(routed);
+                    return;
+                }
                 if (!_focus.Move(nav, Current) && nav == Nav.Up && current != null)
                 {
                     Current.Remembered = current;
@@ -795,6 +991,42 @@ sealed partial class HubWindow : Window
                 Current.Command(nav, current);
                 return;
         }
+    }
+
+    bool BrowserInput(Nav nav)
+    {
+        switch (nav)
+        {
+            case Nav.Accept or Nav.Secondary when _pointer.Active:
+                _pointer.Click(right: nav == Nav.Secondary);
+                return true;
+            case Nav.Up or Nav.Down:
+                BrowserScreen.ScrollPage(nav == Nav.Down ? 0.25 : -0.25);
+                return true;
+            case Nav.PageUp or Nav.PageDown:
+                BrowserScreen.ScrollPage(nav == Nav.PageDown ? 0.85 : -0.85);
+                return true;
+            case Nav.Left or Nav.Right:
+                return true;
+        }
+        return false;
+    }
+
+    void UpdatePointer()
+    {
+        if (_installerOpen && _sheet == null && !SplashOpen)
+        {
+            _pointer.Activate(0, 0, GetSystemMetrics(0), GetSystemMetrics(1), center: !_pointer.Active);
+            Mouse.OverrideCursor = null;
+            return;
+        }
+        bool want = _vm.Screen == HubScreen.Browser && _sheet == null && IsActive && IsVisible && !SplashOpen;
+        if (want && BrowserScreen.ScreenBounds() is { } b)
+        {
+            _pointer.Activate(b.Left, b.Top, b.Right, b.Bottom, center: !_pointer.Active);
+            Mouse.OverrideCursor = null;
+        }
+        else _pointer.Deactivate();
     }
 
     void HandleSheet(Nav nav)
@@ -838,6 +1070,8 @@ sealed partial class HubWindow : Window
         if (_sheet != null) CloseSheet(restore: false);
         else _beforeSheet = _focus.Current;
         _sheet = sheet;
+        _pointer.Deactivate();
+        if (_vm.Screen == HubScreen.Browser) BrowserScreen.Freeze();
         SheetLayer.Visibility = Visibility.Visible;
         sheet.Visibility = Visibility.Visible;
         if (sheet.RenderTransform is TranslateTransform t && !_vm.ReducedMotion && Motion.Enabled)
@@ -862,7 +1096,15 @@ sealed partial class HubWindow : Window
         bool wasKeyboard = _sheet == KeyboardSheet;
         _sheet = null;
         SheetLayer.Visibility = Visibility.Collapsed;
-        if (wasKeyboard) _keyboardDone = null;
+        var cancel = wasKeyboard && _keyboardDone != null ? _keyboardCancel : null;
+        if (wasKeyboard)
+        {
+            _keyboardDone = null;
+            _keyboardCancel = null;
+        }
+        cancel?.Invoke();
+        BrowserScreen.Thaw();
+        UpdatePointer();
         if (!restore) return;
         if (wasKeyboard && _keyboardTarget != null && PresentationSource.FromVisual(_keyboardTarget) != null) _focus.Set(_keyboardTarget);
         else if (_beforeSheet != null) _focus.Restore(Current, _beforeSheet);
@@ -899,10 +1141,30 @@ sealed partial class HubWindow : Window
     public void ShowDownloads()
     {
         var downloads = _vm.DownloadGames;
-        ShowSheet("Downloads", downloads.Count == 0 ? "Nothing is downloading." : "Steam downloads these in the background. Pausing, resuming and cancelling happen in Steam.", add =>
+        bool steam = downloads.Any(g => !g.Download!.FromGog);
+        ShowSheet("Downloads", downloads.Count == 0 ? "Nothing is downloading." : steam ? "Steam downloads its games in the background. Pausing, resuming and cancelling them happen in Steam." : "GOG games download here, then install on their own.", add =>
         {
             foreach (var g in downloads) add("", $"{g.Title} · {g.Download!.ShortLine}", () => OpenGame(g));
-            add("", "Pause, resume or cancel in Steam", SteamUi.OpenDownloads);
+            foreach (var g in downloads.Where(g => g.Download!.CanCancel)) add("", $"Cancel {g.Title}", () => _vm.Desktop.CancelGogInstall(g.Key));
+            if (steam) add("", "Pause, resume or cancel in Steam", SteamUi.OpenDownloads);
+        });
+    }
+
+    void UninstallGame(HubGame game)
+    {
+        if (!GogUninstall.Handles(game.Key))
+        {
+            SteamUi.Uninstall(game.Key);
+            return;
+        }
+        ShowSheet($"Uninstall {game.Title}?", GogUninstall.Warning(game.Title), add =>
+        {
+            add("", "Uninstall", () =>
+            {
+                _vm.Desktop.UninstallGog(game.Key);
+                ShowToast($"Uninstalling {game.Title}");
+            });
+            add("", "Cancel", () => { });
         });
     }
 
@@ -934,16 +1196,17 @@ sealed partial class HubWindow : Window
         if (game.Installed && _vm.SetInject != null) Add("", "Overlay inside the game", () => ShowInjectMenu(game));
         AddCollections(game, Add);
         Add(game.Favorite ? "" : "", game.Favorite ? "Remove from favorites" : "Add to favorites", () => _vm.ToggleFavorite.Execute(game));
-        if (game.IsDownloading) Add("", "Pause, resume or cancel in Steam", SteamUi.OpenDownloads);
+        if (game.Download is { CanCancel: true }) Add("", "Cancel download", () => _vm.Desktop.CancelGogInstall(game.Key));
+        if (game.Download is { FromGog: false }) Add("", "Pause, resume or cancel in Steam", SteamUi.OpenDownloads);
         if (game.Installed && ItemFor(game) is { } item)
         {
             Add("", "Change cover", () => ShowArtPicker(game, 0));
             Add("", "Change 16:9 art", () => ShowArtPicker(game, 1));
             Add("", "Open install folder", () => _vm.Desktop.OpenFolderOf.Execute(item));
-            Add("", SteamUi.UninstallLabel(game.Key), () => SteamUi.Uninstall(game.Key));
+            Add("", SteamUi.UninstallLabel(game.Key), () => UninstallGame(game));
             Add("", "Remove from library", () => ConfirmRemove(game, item));
         }
-        else if (game.CanBuy) Add("", "View in stores", () => ShowToast("Preview: store links open in your browser"));
+        else if (game.HasPrice) Add("", "Compare prices on GG.deals", () => _vm.OpenPrices(game));
         OpenSheet(ContextSheet);
     }
 
@@ -961,10 +1224,11 @@ sealed partial class HubWindow : Window
         return g;
     }
 
-    public void AskText(string initial, Action<string> done)
+    public void AskText(string initial, Action<string> done, Action? cancel = null)
     {
         OpenKeyboard(new TextBox { Text = initial });
         _keyboardDone = done;
+        _keyboardCancel = cancel;
     }
 
     void FinishKeyboard()
@@ -972,16 +1236,17 @@ sealed partial class HubWindow : Window
         var done = _keyboardDone;
         string text = _keyboardTarget?.Text ?? "";
         _keyboardDone = null;
+        _keyboardCancel = null;
         CloseSheet();
         done?.Invoke(text);
     }
 
     void OpenSearch()
     {
-        if (HubFeatures.Store)
+        if (HubFeatures.Store && DiscoverScreen != null)
         {
             Go(HubScreen.Discover, fromNav: true);
-            DiscoverScreen.FocusSearch();
+            FocusStoreSearch();
             return;
         }
         Go(HubScreen.Library, fromNav: true);
@@ -1030,16 +1295,27 @@ sealed partial class HubWindow : Window
     void BuildKeyboard()
     {
         KeyboardKeys.Children.Clear();
-        string[] rows = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"];
+        string[] rows = _symbols ? ["1234567890", "@#$%&*()-_", "/\\:;\"'!?+=", ".,<>[]{}~|"] : ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"];
         foreach (var row in rows)
         {
             var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10) };
-            foreach (char ch in row) panel.Children.Add(KeyButton(_shift ? char.ToUpperInvariant(ch).ToString() : ch.ToString(), 72));
+            foreach (char ch in row) panel.Children.Add(KeyButton(_shift && !_symbols ? char.ToUpperInvariant(ch).ToString() : ch.ToString(), 72));
             KeyboardKeys.Children.Add(panel);
         }
         var bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         bottom.Children.Add(KeyButton("", 110, () => { _shift = !_shift; BuildKeyboard(); }, icon: true));
-        bottom.Children.Add(KeyButton("Space", 420, () => KeyboardType(" ")));
+        bottom.Children.Add(KeyButton(_symbols ? "abc" : "&123", 110, () => { _symbols = !_symbols; BuildKeyboard(); }));
+        bottom.Children.Add(KeyButton("Space", ClipboardText().Length > 0 ? 200 : 310, () => KeyboardType(" ")));
+        if (ClipboardText() is { Length: > 0 } clip)
+        {
+            var paste = KeyButton(clip.Length <= 10 ? $"Paste {clip}" : "Paste", 200, () =>
+            {
+                string now = ClipboardText();
+                if (now.Length > 0) KeyboardType(now.Length > 500 ? now[..500] : now);
+            });
+            paste.ToolTip = clip.Length > 60 ? clip[..60] + "…" : clip;
+            bottom.Children.Add(paste);
+        }
         bottom.Children.Add(KeyButton("", 110, () => KeyboardType("\b"), icon: true));
         bottom.Children.Add(KeyButton("Done", 160, FinishKeyboard));
         KeyboardKeys.Children.Add(bottom);
@@ -1063,6 +1339,44 @@ sealed partial class HubWindow : Window
         string text = _keyboardTarget.Text;
         _keyboardTarget.Text = s == "\b" ? text.Length > 0 ? text[..^1] : text : text + s;
         KeyboardText.Text = _keyboardTarget.Text;
+    }
+
+    string _lastCopy = "";
+    long _lastCopyAt;
+
+    void OnBrowserCopied(string text)
+    {
+        long now = Environment.TickCount64;
+        if (text == _lastCopy && now - _lastCopyAt < 1500) return;
+        _lastCopy = text;
+        _lastCopyAt = now;
+        _browserTextDone = DateTime.UtcNow;
+        for (int i = 0; i < 3; i++)
+        {
+            try
+            {
+                Clipboard.SetText(text);
+                break;
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                Thread.Sleep(30);
+            }
+        }
+        string shown = text.Length > 40 ? text[..40] + "…" : text;
+        ShowToast(_focus.PadMode ? $"Copied {shown}. Paste it from the on-screen keyboard" : $"Copied {shown}");
+    }
+
+    static string ClipboardText()
+    {
+        try
+        {
+            return Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return "";
+        }
     }
 
     public void ShowToast(string text)
@@ -1158,6 +1472,26 @@ sealed partial class HubWindow : Window
             await Press(Nav.Down, 1);
             await Press(Nav.Right, 2);
         }
+        if (HubFeatures.Store)
+        {
+            Go(HubScreen.Discover, true);
+            await Task.Delay(1500);
+            Console.WriteLine($"Store: {Where()}");
+            await Press(Nav.Up, 2);
+            await Press(Nav.Down, 2);
+            await Press(Nav.Right, 1);
+            await Press(Nav.Down, 6);
+            await Press(Nav.Right, 2);
+            await Press(Nav.Down, 2);
+            await Press(Nav.Up, 4);
+            await Press(Nav.Left, 1);
+            OpenGame(_vm.DiscoverGames[0]);
+            await Task.Delay(1500);
+            Console.WriteLine($"Store game: {Where()}");
+            await Press(Nav.Right, 3);
+            await Press(Nav.Down, 4);
+            await Press(Nav.Up, 4);
+        }
         Close();
     }
 
@@ -1197,6 +1531,12 @@ sealed partial class HubWindow : Window
             await Shot("game-controller", () => _vm.DetailsTab = 3, 2000);
             await Shot("game-menu", () => { _vm.DetailsTab = 0; ShowGameMenu(pick); }, 1500);
             CloseSheet();
+        }
+        if (_vm.Games.FirstOrDefault(g => g != pick && g.Installed && !g.IsEmulated && g.SteamAppId != null && g.LastFps == null && !measured.Contains(g.Key)) is { } unmeasured)
+        {
+            await Shot("game-estimate", () => OpenGame(unmeasured), 7000);
+            await Shot("game-estimate-performance", () => _vm.DetailsTab = 1, 2500);
+            _vm.DetailsTab = 0;
         }
         if (_vm.Games.FirstOrDefault(g => g.IsEmulated && g.Installed) is { } rom)
         {
@@ -1256,6 +1596,11 @@ sealed partial class HubWindow : Window
         await Shot("library-platforms", () => _vm.View = 3, 1500);
         _vm.View = 0;
         await Shot("discover", () => Go(HubScreen.Discover, true), 3000);
+        await Shot("discover-featured", () => { Handle(Nav.Right); Handle(Nav.Down); Handle(Nav.Down); }, 2000);
+        await Shot("discover-rails", () => { Handle(Nav.Down); Handle(Nav.Down); Handle(Nav.Down); }, 2500);
+        await Shot("discover-rails-2", () => { Handle(Nav.Down); Handle(Nav.Down); }, 2500);
+        await Shot("discover-search", () => _vm.DiscoverQuery = "action", 2500);
+        _vm.DiscoverQuery = "";
         await Shot("game", () => OpenGame(_vm.Games[0]), 2500);
         for (int i = 1; i < 7; i++)
         {
@@ -1264,10 +1609,19 @@ sealed partial class HubWindow : Window
         }
         await Shot("game-emulated", () => OpenGame(_vm.Games.First(g => g.IsEmulated)), 1500);
         await Shot("game-discover", () => OpenGame(_vm.DiscoverGames[0]), 2500);
-        foreach (var g in _vm.DiscoverGames.Where(g => g.HasOffers))
+        await Shot("game-similar", () => GameScreen.Scroll.ScrollToEnd(), 1200);
+        foreach (var g in _vm.DiscoverGames.Where(g => g.HasPrice))
         {
             await Shot("store-" + g.Key.Replace(":", "-"), () => { OpenGame(g); GameScreen.ShowStore(); }, 2500);
-            await Shot("store-" + g.Key.Replace(":", "-") + "-list", () => Handle(Nav.PageDown), 1200);
+            await Shot("store-" + g.Key.Replace(":", "-") + "-compare", () => FocusOn(GameScreen.CompareButton), 1200);
+        }
+        if (HubFeatures.Store && BrowserView.Available && _vm.DiscoverGames.FirstOrDefault(g => g.HasPrice) is { } priced)
+        {
+            await Shot("store-browser", () => _vm.OpenPrices(priced), 12000);
+            await Shot("store-browser-page", BrowserScreen.Freeze, 1500);
+            BrowserScreen.Thaw();
+            await Shot("store-browser-keyboard", () => AskText("half-life", _ => { }), 1500);
+            CloseSheet();
         }
         await Shot("controllers", () => Go(HubScreen.Controllers, true), 1500);
         foreach (var f in new[] { "triggers", "haptics", "lightbar", "gyro", "touchpad", "buttons" })
@@ -1306,6 +1660,7 @@ sealed partial class HubWindow : Window
             await Shot("settings-" + tab, () => { Go(HubScreen.Settings); _vm.SettingsTab = tab; }, 1000);
         }
         await Shot("quick-menu", () => { Go(HubScreen.Home, true); OpenSheet(QuickMenu); }, 1200);
+        await Shot("quick-menu-power", () => QuickMenuContent.Scroll.ScrollToEnd(), 800);
         CloseSheet(restore: false);
         await Shot("start-screen", () => { ShowSplash(_vm.Games[1]); _splashAt -= SplashHintSeconds * 1000; SplashTick(null, EventArgs.Empty); }, 2500);
         HideSplash();
@@ -1329,7 +1684,7 @@ sealed partial class HubWindow : Window
         await Shot("library-not-installed", () => { Go(HubScreen.Library, true); _vm.Filter = 2; }, 1500);
         _vm.Filter = 0;
         CloseSheet();
-        await Shot("keyboard", () => { Go(HubScreen.Discover, true); OpenKeyboard(DiscoverScreen.SearchBox); }, 1000);
+        if (DiscoverScreen != null) await Shot("keyboard", () => { Go(HubScreen.Discover, true); OpenStoreKeyboard(); }, 1000);
         Close();
     }
 }

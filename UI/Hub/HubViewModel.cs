@@ -3,12 +3,13 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using ZerkSense5.Community;
 using ZerkSense5.Games;
+using ZerkSense5.Pricing;
 
 namespace ZerkSense5.UI.Hub;
 
-enum HubScreen { Home, Library, Discover, Controllers, Performance, MyPc, Game, Settings }
+enum HubScreen { Home, Library, Discover, Controllers, Performance, MyPc, Game, Settings, Browser }
 
-sealed class HubViewModel : Observable
+sealed partial class HubViewModel : Observable
 {
     readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(10) };
     HubScreen _screen = HubScreen.Home;
@@ -28,7 +29,12 @@ sealed class HubViewModel : Observable
         Live = live;
         _shelf = shelf;
         Games = live ? [] : HubMock.Library();
-        DiscoverGames = HubMock.Discover();
+        var page = live ? ([], [], []) : HubMock.DiscoverPage();
+        DiscoverGames = page.Games;
+        _discoverFeatured = page.Featured;
+        _featured = page.Featured.FirstOrDefault();
+        _discoverBase = page.Rails;
+        _discoverPersonal = true;
         Sessions = live ? [] : HubMock.Sessions(Games);
         Community = HubMock.Community();
         if (!live) ReadConfig = _ => Task.FromResult(HubMock.Settings());
@@ -50,6 +56,7 @@ sealed class HubViewModel : Observable
         desktop.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.BatteryText)) Notify(nameof(TopBattery));
+            if (e.PropertyName is null or nameof(MainViewModel.RunningGameName)) Notify(nameof(HasRunningGame));
             if (e.PropertyName is null or nameof(MainViewModel.ShareQueue) or nameof(MainViewModel.CommunityOn) or nameof(MainViewModel.CommunityStateText)) CommunityChanged();
         };
         _clock.Tick += (_, _) => Notify(nameof(Clock));
@@ -57,6 +64,8 @@ sealed class HubViewModel : Observable
     }
 
     public MainViewModel Desktop { get; }
+    public bool HasRunningGame => !Live || Desktop.RunningGameName.Length > 0;
+    public HubGame? RunningGame => Live ? Games.FirstOrDefault(g => g.Title == Desktop.RunningGameName && g.Installed) ?? Games.FirstOrDefault(g => g.Title == Desktop.RunningGameName) : Games.FirstOrDefault();
     public bool Live { get; }
 
     public List<GameCollection> Collections { get; private set; } = [];
@@ -85,8 +94,10 @@ sealed class HubViewModel : Observable
         if (_hero == null || !Games.Any(g => g.Key == _hero.Key)) Hero = Games.OrderByDescending(g => g.LastPlayed).FirstOrDefault();
         if (_screen == HubScreen.Home && Rails.Any(r => r.Games.Count > 0)) _railsStale = true;
         else BuildRails();
+        if (_storeFilter is { } kept && Games.All(g => g.StoreBrand.Kind != kept)) _storeFilter = null;
         NotifyLibrary();
         Notify(nameof(FilterLabels));
+        Notify(nameof(StoreChips));
         ApplyMeasured();
         ApplyPredictions();
         LibraryChanged?.Invoke();
@@ -171,7 +182,128 @@ sealed class HubViewModel : Observable
     public ICommand PickXbox => new Relay(_ => Pads.Pick(PadKind.Xbox));
     public ICommand RumbleXbox => new Relay(_ => Pads.Rumble?.Invoke());
     public List<HubGame> Games { get; }
-    public List<HubGame> DiscoverGames { get; }
+    public List<HubGame> DiscoverGames { get; private set; }
+    List<HubGame> _discoverFeatured;
+    List<HubRail> _discoverBase;
+    HubGame? _featured;
+    bool _discoverPersonal;
+    string _discoverStatus = "";
+    List<HubGame> _storeResults = [];
+    string _searchStatus = "";
+
+    public List<HubGame> DiscoverFeatured => _discoverFeatured;
+    public bool HasFeatured => _featured != null;
+
+    public HubGame? Featured
+    {
+        get => _featured;
+        set
+        {
+            if (_featured == value || value == null) return;
+            _featured = value;
+            Notify();
+        }
+    }
+
+    public string DiscoverIntro => _discoverPersonal
+        ? "Picked from the games you play most. Games you already own are left out."
+        : "Play a few games with Zerk Sense 5 or sign in to Steam to get picks based on what you play.";
+
+    public string DiscoverStatus
+    {
+        get => _discoverStatus;
+        set
+        {
+            _discoverStatus = value;
+            Notify();
+            Notify(nameof(HasDiscoverStatus));
+        }
+    }
+
+    public bool HasDiscoverStatus => _discoverStatus.Length > 0;
+
+    public string SearchStatus
+    {
+        get => _searchStatus;
+        set
+        {
+            _searchStatus = value;
+            Notify();
+            Notify(nameof(HasSearchStatus));
+        }
+    }
+
+    public bool HasSearchStatus => _searchStatus.Length > 0;
+
+    public Func<string, Task<List<HubGame>>>? StoreSearch { get; set; }
+
+    public event Action? DiscoverChanged;
+
+    public ObservableCollection<HubGame> SimilarGames { get; } = new();
+    public bool HasSimilar => SimilarGames.Count > 0;
+    public Func<HubGame, Task<List<HubGame>>>? SimilarSource { get; set; }
+    public event Action? SimilarChanged;
+
+    async void LoadSimilar(HubGame? game)
+    {
+        SimilarGames.Clear();
+        Notify(nameof(HasSimilar));
+        if (game == null || !HubFeatures.Store) return;
+        List<HubGame> list;
+        if (SimilarSource == null)
+        {
+            var tags = game.Tags.Split(" · ", StringSplitOptions.RemoveEmptyEntries).Concat([game.Genre]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            list = DiscoverGames.Where(g => g != game && g.Title != game.Title && g.Tags.Split(" · ").Concat([g.Genre]).Any(tags.Contains)).Take(10).ToList();
+        }
+        else list = await SimilarSource(game);
+        if (_details != game) return;
+        foreach (var g in list) SimilarGames.Add(g);
+        Notify(nameof(HasSimilar));
+        ApplyPredictions();
+        SimilarChanged?.Invoke();
+    }
+
+    public void SetDiscover(List<HubGame> featured, List<HubRail> rails, bool personal)
+    {
+        _discoverFeatured = featured;
+        _discoverBase = rails;
+        _discoverPersonal = personal;
+        DiscoverGames = featured.Concat(rails.SelectMany(r => r.Games)).Distinct().ToList();
+        _featured = featured.FirstOrDefault();
+        ApplyPredictions();
+        ComposeDiscover();
+        Notify(nameof(DiscoverFeatured));
+        Notify(nameof(Featured));
+        Notify(nameof(HasFeatured));
+        Notify(nameof(DiscoverIntro));
+        Notify(nameof(DiscoverResults));
+        DiscoverChanged?.Invoke();
+    }
+
+    void ComposeDiscover()
+    {
+        var rails = new List<HubRail>();
+        var owned = Games.Where(g => g.SteamAppId != null).Select(g => g.SteamAppId!.Value).ToHashSet();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var all = DiscoverGames.Where(g => g.SteamAppId is not int id || !owned.Contains(id)).Where(g => seen.Add(g.Key)).ToList();
+        var runsWell = all.Where(g => g.HasPrediction && g.ExpectedFps >= 60).OrderByDescending(g => g.ExpectedFps).Take(15).ToList();
+        var lowest = all.Where(g => g.AtLowest).Take(15).ToList();
+        for (int i = 0; i < _discoverBase.Count; i++)
+        {
+            rails.Add(_discoverBase[i]);
+            if (i != 0) continue;
+            if (runsWell.Count >= 3) rails.Add(new HubRail("Runs well on your PC", runsWell, note: "60 fps or more for players with similar PCs"));
+            if (lowest.Count >= 3) rails.Add(new HubRail("At their lowest price ever", lowest, note: GgDeals.Attribution));
+            if (Pads.ShowDualSense && all.Where(g => g.Pad == PadSupport.DualSenseFull).ToList() is { Count: >= 3 } pads)
+                rails.Add(new HubRail("Full DualSense support", pads, note: "Haptics and adaptive triggers in the game itself"));
+        }
+        static string Shape(IEnumerable<HubRail> list) => string.Join("|", list.Select(r => r.Title + ":" + string.Join(",", r.Games.Select(g => g.Key))));
+        if (Shape(rails) == Shape(DiscoverRails)) return;
+        DiscoverRails.Clear();
+        foreach (var rail in rails) DiscoverRails.Add(rail);
+    }
+
+    public void PricesChanged() => ComposeDiscover();
     public List<HubSession> Sessions { get; private set; }
     public bool HasSessions => Sessions.Count > 0;
 
@@ -242,8 +374,14 @@ sealed class HubViewModel : Observable
         get => _details;
         set
         {
+            bool changed = _details != value;
             _details = value;
             Notify();
+            if (changed)
+            {
+                LoadSimilar(value);
+                LoadEstimate(value);
+            }
             Notify(nameof(DetailsSessions));
             Notify(nameof(DetailsHasSessions));
         }
@@ -262,14 +400,34 @@ sealed class HubViewModel : Observable
     }
 
     public Func<HubGame, Prediction?>? PredictionFor { get; set; }
+    public Func<HubGame, ZerkSense5.Hardware.SpecEstimate?>? EstimateFor { get; set; }
+    public Func<HubGame, Task<ZerkSense5.Hardware.SpecEstimate?>>? EstimateSource { get; set; }
+
+    public void LoadDetailsEstimate() => LoadEstimate(_details);
+
+    async void LoadEstimate(HubGame? game)
+    {
+        if (game == null || EstimateSource == null || game.IsEmulated) return;
+        try
+        {
+            game.SetEstimate(await EstimateSource(game));
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Performance estimate failed for {game.Title}: {e.Message}");
+        }
+    }
 
     public void ApplyPredictions()
     {
         if (!Live || PredictionFor == null) return;
         var predictions = Desktop.Predictions;
         string? resolution = predictions.Loaded ? predictions.Resolution : null;
-        foreach (var game in Games)
+        foreach (var game in Games.Concat(DiscoverGames).Concat(_storeResults).Concat(SimilarGames).Distinct())
+        {
             game.SetPrediction(resolution != null && !game.IsEmulated ? PredictionFor(game) : null, game.IsEmulated ? null : resolution);
+            if (EstimateFor?.Invoke(game) is { } estimate) game.SetEstimate(estimate);
+        }
     }
 
     public IEnumerable<HubSession> DetailsSessions => _details == null ? [] : Sessions.Where(s => string.Equals(s.Game.Key, _details.Key, StringComparison.OrdinalIgnoreCase));
@@ -295,7 +453,7 @@ sealed class HubViewModel : Observable
         Rails.Clear();
         var installed = Games.Where(g => g.Installed).ToList();
         var downloading = DownloadGames;
-        if (downloading.Count > 0) Rails.Add(new HubRail("Downloads", downloading, wide: true, note: "Downloading in Steam"));
+        if (downloading.Count > 0) Rails.Add(new HubRail("Downloads", downloading, wide: true, note: downloading.All(g => g.Download!.FromGog) ? "Downloading from GOG" : "Downloading in Steam"));
         Rails.Add(new HubRail("Continue playing", installed.Where(g => g.LastPlayed != default).OrderByDescending(g => g.LastPlayed).Take(10).ToList(), wide: true));
         Rails.Add(new HubRail("Favorites", Games.Where(g => g.Favorite).ToList()));
         foreach (var c in Collections) Rails.Add(new HubRail(c.Name, Games.Where(g => c.Keys.Contains(g.Key)).ToList()));
@@ -304,11 +462,7 @@ sealed class HubViewModel : Observable
         Rails.Add(new HubRail("Runs at 120 fps or more on your PC", installed.Where(g => (g.LastFps ?? g.Expected?.Typical ?? 0) >= 120).ToList(), note: "From your own sessions and similar PCs"));
         Rails.Add(new HubRail("Emulated and ports", installed.Where(g => g.IsEmulated || g.Port != null).ToList()));
 
-        DiscoverRails.Clear();
-        DiscoverRails.Add(new HubRail("Runs well on your PC", DiscoverGames.Where(g => g.Expected is { Typical: >= 75 }).ToList(), note: "60 fps or more at 1440p High on similar hardware"));
-        if (Pads.ShowDualSense) DiscoverRails.Add(new HubRail("Full DualSense support", DiscoverGames.Where(g => g.Pad == PadSupport.DualSenseFull).ToList()));
-        DiscoverRails.Add(new HubRail("Expected to reach 120 fps", DiscoverGames.Where(g => g.Expected is { High: >= 120 }).ToList()));
-        DiscoverRails.Add(new HubRail("New releases", DiscoverGames.Where(g => g.Year >= 2024).ToList()));
+        ComposeDiscover();
     }
 
     public string Search
@@ -348,11 +502,40 @@ sealed class HubViewModel : Observable
     public static readonly string[] FilterNames = ["All", "Installed", "Not installed", "Favorites", "PC", "Emulated", "DualSense"];
     public static readonly string[] SortNames = ["Recently played", "Name", "Playtime", "Release date"];
 
+    ZerkSense5.Games.StoreKind? _storeFilter;
+
+    public IReadOnlyList<StoreFilter> StoreChips
+    {
+        get
+        {
+            var groups = Games.GroupBy(g => g.StoreBrand.Kind).Select(g => (Kind: g.Key, Count: g.Count(), Brand: g.First().StoreBrand)).OrderByDescending(g => g.Count).ToList();
+            if (groups.Count < 2) return [];
+            var list = new List<StoreFilter> { new(null, "All stores", null, $"{Games.Count} games", _storeFilter == null) };
+            foreach (var (kind, count, brand) in groups)
+                list.Add(new(kind, StoreFilter.Label(kind, brand), StoreArt.Icon(brand), $"{count} game{(count == 1 ? "" : "s")}", _storeFilter == kind));
+            return list;
+        }
+    }
+
+    public ZerkSense5.Games.StoreKind? StoreFilterKind
+    {
+        get => _storeFilter;
+        set
+        {
+            if (_storeFilter == value) return;
+            _storeFilter = value;
+            Notify();
+            Notify(nameof(StoreChips));
+            NotifyLibrary();
+        }
+    }
+
     public IReadOnlyList<HubGame> LibraryGames
     {
         get
         {
             IEnumerable<HubGame> list = Games;
+            if (_storeFilter is { } store) list = list.Where(g => g.StoreBrand.Kind == store);
             list = _filter switch
             {
                 1 => list.Where(g => g.Installed),
@@ -377,9 +560,9 @@ sealed class HubViewModel : Observable
     }
 
     public IReadOnlyList<HubRail> PlatformRails => LibraryGames
-        .GroupBy(g => g.IsEmulated ? g.Platform : g.Store)
+        .GroupBy(g => g.IsEmulated ? g.Platform : g.StoreName)
         .OrderByDescending(g => g.Count())
-        .Select(g => new HubRail($"{g.Key}  ·  {g.Count()}", g.ToList()))
+        .Select(g => new HubRail($"{g.Key}  ·  {g.Count()}", g.ToList()) { Icon = g.First().StoreIcon })
         .ToList();
 
     public string LibraryCount => $"{LibraryGames.Count} games";
@@ -399,16 +582,68 @@ sealed class HubViewModel : Observable
         set
         {
             _discoverQuery = value;
+            _storeResults = [];
             Notify();
+            _ = SearchStoreAsync(value);
             Notify(nameof(DiscoverResults));
             Notify(nameof(Searching));
         }
     }
 
     public bool Searching => _discoverQuery.Length > 0;
-    public IReadOnlyList<HubGame> DiscoverResults => DiscoverGames.Concat(Games)
-        .Where(g => g.Title.Contains(_discoverQuery, StringComparison.OrdinalIgnoreCase) || g.Genre.Contains(_discoverQuery, StringComparison.OrdinalIgnoreCase))
-        .ToList();
+    public IReadOnlyList<HubGame> DiscoverResults
+    {
+        get
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var byId = Games.Where(g => g.SteamAppId != null).GroupBy(g => g.SteamAppId!.Value).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Installed).First());
+            var byTitle = Games.GroupBy(g => ZerkSense5.Discovery.StoreTitles.Simplify(g.Title)).Where(g => g.Key.Length > 0)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Installed).First());
+            HubGame Resolve(HubGame g) => g.SteamAppId is int id && byId.TryGetValue(id, out var mine) ? mine
+                : byTitle.TryGetValue(ZerkSense5.Discovery.StoreTitles.Simplify(g.Title), out var named) ? named : g;
+            bool Match(HubGame g) => g.Title.Contains(_discoverQuery, StringComparison.OrdinalIgnoreCase) || g.Genre.Contains(_discoverQuery, StringComparison.OrdinalIgnoreCase)
+                || g.Tags.Contains(_discoverQuery, StringComparison.OrdinalIgnoreCase);
+            return Games.Where(Match)
+                .Concat(_storeResults.Select(Resolve))
+                .Concat(DiscoverGames.Where(Match))
+                .Where(g => seen.Add(g.Key)).ToList();
+        }
+    }
+
+    async Task SearchStoreAsync(string query)
+    {
+        if (StoreSearch == null || query.Trim().Length < 2)
+        {
+            SearchStatus = "";
+            Notify(nameof(DiscoverResults));
+            return;
+        }
+        SearchStatus = "Searching the Steam store…";
+        Notify(nameof(DiscoverResults));
+        List<HubGame> found;
+        try
+        {
+            found = await StoreSearch(query.Trim());
+        }
+        catch (Exception e) when (e is ZerkSense5.Discovery.SteamStoreException or System.Text.Json.JsonException)
+        {
+            if (query != _discoverQuery) return;
+            SearchStatus = "The Steam store could not be reached. Showing your library only.";
+            return;
+        }
+        if (query != _discoverQuery) return;
+        _storeResults = found;
+        foreach (var g in found)
+        {
+            g.SetPrediction(Live && PredictionFor != null && Desktop.Predictions.Loaded ? PredictionFor(g) : null, Live && Desktop.Predictions.Loaded ? Desktop.Predictions.Resolution : null);
+            if (EstimateFor?.Invoke(g) is { } estimate) g.SetEstimate(estimate);
+        }
+        SearchStatus = "";
+        Notify(nameof(DiscoverResults));
+        DiscoverChanged?.Invoke();
+    }
+
+    public IEnumerable<HubGame> SearchGames => _storeResults;
 
     public int PerfTab { get => _perfTab; set { _perfTab = value; Notify(); } }
     public int SettingsTab { get => _settingsTab; set { _settingsTab = value; Notify(); } }
@@ -562,7 +797,15 @@ sealed class HubViewModel : Observable
 
     public ICommand InstallGame => new Relay(p =>
     {
-        if (p is not HubGame g || !g.CanInstall || g.SteamAppId is not int appId) return;
+        if (p is not HubGame g || !g.CanInstall) return;
+        if (g.GogId != null)
+        {
+            var drives = Live ? GogDrives.Choice() : PreviewDrives with { Message = "Zerk Sense 5 downloads the game from GOG and installs it. Choose where it goes." };
+            if (drives.Drives.Count == 0) Say("No drive to install to was found.");
+            else InstallRequested?.Invoke(g, drives);
+            return;
+        }
+        if (g.SteamAppId is not int appId) return;
         var choice = Live ? InstallChoice.For(appId) : PreviewDrives;
         if (choice.Drives.Count == 0)
         {
@@ -574,6 +817,16 @@ sealed class HubViewModel : Observable
 
     public void InstallTo(HubGame g, SteamDrive drive)
     {
+        if (g.GogId is long gogId)
+        {
+            if (!Live)
+            {
+                Say($"Preview: {g.Title} would download from GOG to {drive.Title}");
+                return;
+            }
+            Say(Desktop.InstallGog(gogId, g.Title, drive) ?? $"Downloading {g.Title} from GOG to {drive.Title}");
+            return;
+        }
         if (g.SteamAppId is not int appId) return;
         if (!Live)
         {
@@ -600,6 +853,33 @@ sealed class HubViewModel : Observable
     });
 
     public ICommand Preview => new Relay(p => Say(p as string ?? "Preview only"));
+
+    public event Action<string>? BrowseRequested;
+
+    public bool StoreEnabled => HubFeatures.Store;
+
+    public void OpenPrices(HubGame game) => Browse(game.Price?.Url ?? GgDeals.Home, $"Opening {game.Title} on GG.deals");
+
+    public ICommand OpenGgDeals => new Relay(_ => Browse(GgDeals.Home, "Opening GG.deals"));
+
+    void Browse(string url, string message)
+    {
+        if (BrowseRequested != null && BrowserView.Available)
+        {
+            BrowseRequested(url);
+            return;
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            Say(message);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Warn($"GG.deals page could not be opened: {e.Message}");
+            Say("The GG.deals page could not be opened");
+        }
+    }
 
     public event Action<HubGame>? OpenRequested;
     public ICommand OpenGame => new Relay(p =>

@@ -29,7 +29,7 @@ It started as a way to use a DualSense over plain Bluetooth and still get everyt
 A full-screen interface made for the TV and the controller. Open it from the window, the tray, or by pressing **Create + Options** on the controller, or set it to open every time Zerk Sense 5 starts.
 
 - **Home:** your last game up front, then Continue playing, Full DualSense support, Recently added and more.
-- **Library:** covers, 16:9 art, a list or a view per platform, with filters for installed, not installed, favorites, PC, emulated and DualSense support.
+- **Library:** covers, 16:9 art, a list or a view per platform, a store icon on every game, with filters for installed, not installed, favorites, PC, emulated and DualSense support.
 - **Game pages:** overview, your performance in that game or what players with a PC like yours measured, the graphics settings the game is using (read from its settings files, never changed), controller support, details and system requirements, screenshots and launch options.
 - **My PC:** your hardware, live CPU and GPU load, GPU temperature, how you like to play, a system report you can save, community sharing and community predictions.
 - **Downloads:** Steam downloads show in the top bar and on Home. Install a game you own with one press and pick the drive with the controller.
@@ -115,7 +115,7 @@ The library and Couch Mode screenshots show a real library. The controller scree
 2. Unzip it anywhere and run `ZerkSense5.exe`. It asks for administrator rights because `usbip attach` and HidHide need them. Games and Couch Mode still run as your normal Windows user.
 3. Let it install usbip-win2 and HidHide when it asks (restart Windows after HidHide).
 4. Pair the DualSense in Windows Bluetooth settings: hold PS and Create until the light flashes.
-5. Optionally sign in to Steam in Settings, Game library, to see every game you own.
+5. Optionally sign in to Steam and GOG in Settings, Game library, to see every game you own and install it from the app.
 
 The virtual controller is plugged in when the DualSense connects and removed when it disconnects or is switched off. Closing the window keeps the app running in the tray. Use the tray menu to exit.
 
@@ -168,6 +168,8 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 dotnet publish -c Release -r win-x64 --self-contained false
 ```
 
+The Store, GG.deals prices and the spec-based estimate are not part of this source. A build from this repository has every other feature and no Store tab.
+
 Versions follow [Semantic Versioning](https://semver.org); pre-releases are tagged like `v0.12.0-beta.1`. See [CHANGELOG.md](CHANGELOG.md). Package dependencies are [Concentus](https://github.com/lostromb/concentus) for Opus and Microsoft.Data.Sqlite for the local database.
 
 ## Diagnostics
@@ -191,7 +193,7 @@ These run without the GUI. Use `dotnet ZerkSense5.dll` to skip the admin prompt.
 
 ## Settings and data
 
-Settings and per-game profiles are saved to `config.json` next to the executable. The library database (art choices, favorites, play history and performance sessions), caches and logs are in `%LOCALAPPDATA%\ZerkSense5`, with a daily database backup in its `backups` folder. The Steam sign-in is kept there too, in `steam-account.bin`, encrypted for your Windows user; Sign out deletes it.
+Settings and per-game profiles are saved to `config.json` next to the executable. The library database (art choices, favorites, play history and performance sessions), caches and logs are in `%LOCALAPPDATA%\ZerkSense5`, with a daily database backup in its `backups` folder. The Steam and GOG sign-ins are kept there too, in `steam-account.bin` and `gog-account.bin`, encrypted for your Windows user; Sign out deletes them.
 
 ## Known limitations
 

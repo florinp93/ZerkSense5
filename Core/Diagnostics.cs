@@ -8,7 +8,7 @@ using ZerkSense5.Storage;
 
 namespace ZerkSense5;
 
-static class Diagnostics
+static partial class Diagnostics
 {
     public static int Probe()
     {
@@ -482,6 +482,10 @@ static class Diagnostics
 
         public ConcurrentQueue<(string Method, Uri Url, bool Token)> Requests { get; } = new();
 
+        public ConcurrentQueue<string> Ranges { get; } = new();
+
+        public static readonly byte[] GogFileBytes = Enumerable.Range(0, 300_000).Select(i => (byte)(i * 31 % 251)).ToArray();
+
         async Task ServeAsync()
         {
             while (_listener.IsListening)
@@ -497,11 +501,31 @@ static class Diagnostics
                 }
                 var request = context.Request;
                 Requests.Enqueue((request.HttpMethod, request.Url!, request.Headers["Authorization"] != null));
+                if (request.Url!.AbsolutePath == "/files/setup-1.bin")
+                {
+                    Ranges.Enqueue(request.Headers["Range"] ?? "");
+                    long from = request.Headers["Range"] is { } range && range.StartsWith("bytes=") && long.TryParse(range[6..].TrimEnd('-'), out long start) ? start : 0;
+                    context.Response.StatusCode = from > 0 ? 206 : 200;
+                    if (from > 0) context.Response.Headers["Content-Range"] = $"bytes {from}-{GogFileBytes.Length - 1}/{GogFileBytes.Length}";
+                    context.Response.ContentType = "application/octet-stream";
+                    await context.Response.OutputStream.WriteAsync(GogFileBytes.AsMemory((int)from));
+                    context.Response.Close();
+                    continue;
+                }
                 (int status, string body) = request.Url!.AbsolutePath switch
                 {
+                    "/downlink/good" => (200, $$"""{"downlink":"{{Url}}/files/setup-1.bin","checksum":"{{Url}}/files/good.xml"}"""),
+                    "/downlink/bad" => (200, $$"""{"downlink":"{{Url}}/files/setup-1.bin","checksum":"{{Url}}/files/bad.xml"}"""),
+                    "/files/good.xml" => (200, $"""<file name="setup-1.bin" available="1" md5="{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(GogFileBytes))}" total_size="{GogFileBytes.Length}"/>"""),
+                    "/files/bad.xml" => (200, """<file name="setup-1.bin" available="1" md5="00000000000000000000000000000000"/>"""),
                     "/v1/contributor/token" => (201, """{"token":"fake-token"}"""),
                     "/v1/sessions" => (201, """{"id":7,"status":"accepted"}"""),
                     "/v1/predictions" => (200, """{"releases":[{"release":"r_f","title":"F","ids":{"steam":["4321"]},"tier":2,"label":"Measured on the same GPU","fps":{"p25":50,"p50":55,"p75":61},"p1Low":{"p50":40},"sessions":9,"contributors":4,"newest":"2026-12","confidence":"medium"}]}"""),
+                    "/token" => (200, """{"expires_in":3600,"token_type":"bearer","access_token":"fake-access","user_id":"77","refresh_token":"fake-refresh","session_id":"s"}"""),
+                    "/userData.json" => (200, """{"isLoggedIn":true,"username":"fakeuser","galaxyUserId":"77"}"""),
+                    "/account/getFilteredProducts" => (200, GogProducts),
+                    "/products/1207658924" => (200, GogDownloads),
+                    "/v1/prices" => (200,"""{"region":"eu","source":"GG.deals","prices":{"420":{"title":"Half-Life 2: Episode Two","url":"https://gg.deals/game/half-life-2-episode-two/","currentRetail":"8.19","currentKeyshops":"2.30","historicalRetail":"2.89","historicalKeyshops":null,"currency":"EUR","fetchedAt":1796660000},"1":null},"pending":[730]}"""),
                     _ => (404, """{"error":"not_found","message":"Unknown path."}"""),
                 };
                 var bytes = System.Text.Encoding.UTF8.GetBytes(body);
@@ -560,6 +584,9 @@ static class Diagnostics
             check(read.Length == 1 && read[0].Method == "GET" && !read[0].Token && keys.Order().SequenceEqual(["cpu", "gpu", "h", "laptop", "w"]),
                 "Fake server: predictions send only GPU, CPU, laptop and resolution, without a token");
             check(predictions.For(4321, null)?.Contributors == 4, "Fake server: predictions are matched to the library on this PC");
+            server.Requests.Clear();
+
+            FakePriceTests(check, temp, store, server);
         }
         finally
         {
@@ -572,6 +599,499 @@ static class Diagnostics
             {
             }
         }
+    }
+
+    const string GogProducts = """
+        {"page":1,"totalPages":2,"productCount":3,"products":[
+          {"id":1207658924,"title":"The Witcher: Enhanced Edition","image":"//images-1.gog-statics.com/x","worksOn":{"Windows":true,"Mac":true,"Linux":false},"isGame":true,"isMovie":false},
+          {"id":5,"title":"Mac Only","worksOn":{"Windows":false,"Mac":true,"Linux":false},"isGame":true,"isMovie":false},
+          {"id":6,"title":"A Film","worksOn":{"Windows":true,"Mac":true,"Linux":true},"isGame":false,"isMovie":true}]}
+        """;
+
+    const string GogDownloads = """
+        {"id":1207658924,"title":"The Witcher: Enhanced Edition","downloads":{"installers":[
+          {"id":"installer_windows_en_old","name":"The Witcher","os":"windows","language":"en","version":"1.9 (GOG 0.1)","total_size":100,"files":[{"id":"en0installer0","size":100,"downlink":"https://api.gog.com/products/1207658924/downlink/installer/en0installer0"}]},
+          {"id":"installer_windows_en","name":"The Witcher","os":"windows","language":"en","version":"1.10 (GOG 0.2)","total_size":3000,"files":[{"id":"en1installer0","size":1000,"downlink":"https://api.gog.com/products/1207658924/downlink/installer/en1installer0"},{"id":"en1installer1","size":2000,"downlink":"https://api.gog.com/products/1207658924/downlink/installer/en1installer1"}]},
+          {"id":"installer_windows_de","name":"The Witcher","os":"windows","language":"de","version":"1.5","total_size":500,"files":[{"id":"de1installer0","size":500,"downlink":"https://api.gog.com/products/1207658924/downlink/installer/de1installer0"}]},
+          {"id":"installer_mac_en","name":"The Witcher","os":"mac","language":"en","version":"2.3a","total_size":900,"files":[{"id":"en2installer0","size":900,"downlink":"https://api.gog.com/products/1207658924/downlink/installer/en2installer0"}]}],
+          "patches":[],"language_packs":[],"bonus_content":[]}}
+        """;
+
+    static void GogTests(Action<bool, string> check)
+    {
+        var (games, pages) = GogParse.Owned(GogProducts);
+        check(pages == 2 && games.Count == 1 && games[0] is { Id: 1207658924, Name: "The Witcher: Enhanced Edition" } && games[0].Key == "gog:1207658924",
+            "GOG: owned products are read, Windows games only, with the same gog: key as installed GOG games");
+        var english = GogParse.Installer(GogDownloads, "fr");
+        var german = GogParse.Installer(GogDownloads, "de");
+        check(english is { Language: "en", Version: "1.10 (GOG 0.2)", Size: 3000 } && english.Files.Count == 2 && english.Files[1].Id == "en1installer1"
+              && german is { Language: "de", Version: "1.5" } && GogParse.Installer("""{"downloads":{"installers":[]}}""", "en") == null,
+            "GOG: the Windows installer in the user's language is picked, else the newest English one");
+        check(GogParse.Language(new System.Globalization.CultureInfo("cs-CZ")) == "cz" && GogParse.Language(new System.Globalization.CultureInfo("pt-BR")) == "br" && GogParse.Language(new System.Globalization.CultureInfo("de-DE")) == "de",
+            "GOG: Windows languages map to GOG language codes");
+        check(GogAuth.CodeFrom("https://embed.gog.com/on_login_success?origin=client&code=abc-123") == "abc-123"
+              && GogAuth.CodeFrom("https://example.com/on_login_success?code=abc") == null && GogAuth.CodeFrom("https://embed.gog.com/on_login_success?origin=client") == null,
+            "GOG: the sign-in code is read only from GOG's own redirect page");
+        var refresh = System.Web.HttpUtility.ParseQueryString(new Uri(GogAuth.RefreshUrl("https://auth.gog.com", "r/1+2")).Query);
+        check(refresh.AllKeys.SequenceEqual(["client_id", "client_secret", "grant_type", "refresh_token"]) && refresh["grant_type"] == "refresh_token"
+              && refresh["refresh_token"] == "r/1+2" && refresh["client_id"] == GogAuth.ClientId, "GOG: token refresh request has the expected fields");
+        check(GogCommand.ParseInstall(GogCommand.Install(42, @"D:\GOG Games")) == (42L, @"D:\GOG Games") && GogCommand.ParseInstall("install:x:D:\\") == null,
+            "GOG: install commands for Couch Mode keep the drive folder");
+        check(GogDrives.SafeName("Baldur's Gate: Enhanced Edition") == "Baldur's Gate Enhanced Edition" && GogDrives.SafeName("??") == "Game", "GOG: install folder names are safe");
+        check(new StoreDownload("gog:42", 0, "X", DownloadStage.Downloading, 1, 2, 0) is { GogId: 42, CanCancel: true }
+              && new StoreDownload("steam:42", 42, "X", DownloadStage.Downloading, 1, 2, 0) is { GogId: null, CanCancel: false }, "GOG: only GOG downloads can be cancelled from the app");
+        check(ZerkSense5.Games.GogSetup.CopiedFiles("2026-12-08   -- Run entry --\r\n   Filename: C:\\GOG Games\\DOOM 3/__redist/DirectX/DXSETUP.exe") &&ZerkSense5.Games.GogSetup.CopiedFiles("Installation process succeeded.") && !ZerkSense5.Games.GogSetup.CopiedFiles("Extracting the compressed file") && !ZerkSense5.Games.GogSetup.CopiedFiles(null)
+            && new StoreDownload("gog:1", 0, "X", DownloadStage.Installing, 1L << 30, 2L << 30, 0).Line == "Installing 50% · 1.0 GB written", "GOG: an installer that stops after copying files counts as installed, and installing shows the bytes written");
+
+        check(GogParse.Checksum("""<file name="setup.exe" available="1" notavailablemsg="" md5="0123456789ABCDEF0123456789abcdef" chunks="2" total_size="10"><chunk id="0" from="0" to="4" method="md5">x</chunk></file>""") == "0123456789abcdef0123456789abcdef"
+              && GogParse.Checksum("""<file name="a" md5="xyz"/>""") == null && GogParse.Checksum("not xml") == null && GogParse.Checksum("""<file name="a"/>""") == null,
+            "GOG: the md5 is read from GOG's checksum XML");
+        const string md5 = "0123456789abcdef0123456789abcdef";
+        check(GogSetup.Accept(GogSignature.Valid, null, null) && GogSetup.Accept(GogSignature.Missing, md5, md5.ToUpperInvariant())
+              && !GogSetup.Accept(GogSignature.Missing, md5, "ffffffffffffffffffffffffffffffff") && !GogSetup.Accept(GogSignature.Missing, null, md5)
+              && !GogSetup.Accept(GogSignature.Invalid, md5, md5),
+            "GOG: files pass with a valid signature or, when unsigned, a matching checksum; a broken signature is refused");
+        check(GogSetup.Signature(0) == GogSignature.Valid && GogSetup.Signature(unchecked((int)0x800B0100)) == GogSignature.Missing && GogSetup.Signature(unchecked((int)0x80096010)) == GogSignature.Invalid,
+            "GOG: Windows signature results map to valid, missing and invalid");
+        var stub = new byte[3 << 20];
+        System.Text.Encoding.ASCII.GetBytes("Inno Setup Setup Data (6.2.0)").CopyTo(stub, (1 << 20) - 5);
+        var wide = new byte[2 << 20];
+        System.Text.Encoding.Unicode.GetBytes("Inno Setup").CopyTo(wide, 4000);
+        check(GogSetup.IsInno(new MemoryStream(stub)) && GogSetup.IsInno(new MemoryStream(wide)) && !GogSetup.IsInno(new MemoryStream(new byte[3 << 20])),
+            "GOG: Inno Setup installers are recognised, also across read boundaries");
+        check(GogSetup.Plan(true) == GogSetupPlan.Silent && GogSetup.Plan(false) == GogSetupPlan.Visible
+              && GogSetup.Installed(0, false, true) && GogSetup.Installed(0, true, false) && !GogSetup.Installed(0, false, false) && !GogSetup.Installed(1, true, true)
+              && GogSetup.VisibleArgs(@"D:\GOG Games\X\", true) == "/SP- /DIR=\"D:\\GOG Games\\X\"" && GogSetup.VisibleArgs("x", false) == "",
+            "GOG: silent install only for Inno Setup, counted as done only with exit code 0 and the game in place, else the installer opens");
+        const string product = """
+            {"id":1,"title":"Game","downloads":{"installers":[{"id":"i","name":"Game","os":"windows","language":"en","version":"1","total_size":10,"files":[{"id":"en1installer0","size":10,"downlink":"https://api.gog.com/d/1"}]}],
+              "language_packs":[{"id":"lp_de","name":"Game","os":"windows","language":"de","version":"1","total_size":5,"files":[{"id":"de1patch0","size":5,"downlink":"https://api.gog.com/d/2"}]},
+                                {"id":"lp_de_mac","name":"Game","os":"mac","language":"fr","version":"1","total_size":5,"files":[{"id":"fr1patch0","size":5,"downlink":"https://api.gog.com/d/3"}]}]},
+             "expanded_dlcs":[
+              {"id":10,"title":"DLC A","downloads":{"installers":[{"id":"d","name":"DLC A","os":"windows","language":"en","version":"1","total_size":3,"files":[{"id":"en1installer0","size":3,"downlink":"https://api.gog.com/d/4"}]}]}},
+              {"id":11,"title":"DLC B","downloads":{"installers":[{"id":"d","name":"DLC B","os":"windows","language":"en","version":"1","total_size":3,"files":[{"id":"en1installer0","size":3,"downlink":"https://api.gog.com/d/5"}]}]}},
+              {"id":12,"title":"DLC Mac","downloads":{"installers":[{"id":"d","name":"DLC Mac","os":"mac","language":"en","version":"1","total_size":3,"files":[{"id":"en1installer0","size":3,"downlink":"https://api.gog.com/d/6"}]}]}}]}
+            """;
+        var ownedIds = GogParse.OwnedIds("""{"owned":[1,10,"12",null]}""");
+        var germanExtras = GogSetup.Extras(product, GogParse.Installer(product, "de")!, ownedIds, "de");
+        var french = GogSetup.Extras(product, GogParse.Installer(product, "fr")!, ownedIds, "fr");
+        var englishExtras = GogSetup.Extras(product, GogParse.Installer(product, "en")!, ownedIds, "en");
+        check(ownedIds.SetEquals([1L, 10L, 12L]) && germanExtras.Select(e => (e.Id, e.Title)).SequenceEqual([(1L, "language pack"), (10L, "DLC A")]) && germanExtras[0].Installer.Language == "de"
+              && french.Select(e => e.Id).SequenceEqual([10L]) && englishExtras.Select(e => e.Id).SequenceEqual([10L]),
+            "GOG: owned Windows DLCs and the language pack for the user's language are installed after the game");
+        string queueFile = Path.Combine(Path.GetTempPath(), $"zs5-gog-queue-{Environment.ProcessId}.json");
+        try
+        {
+            var queue = new List<GogQueued> { new(42, "Game", @"D:\GOG Games", new Dictionary<string, string> { ["42/en1installer0"] = "setup_game.exe" }, ["42/en1installer0"]) };
+            GogQueue.Save(queueFile, queue);
+            var back = GogQueue.Load(queueFile);
+            bool same = back is [{ Id: 42, Name: "Game", Folder: @"D:\GOG Games" } q] && q.Names["42/en1installer0"] == "setup_game.exe" && q.Done.SequenceEqual(["42/en1installer0"]);
+            GogQueue.Save(queueFile, []);
+            check(same && !File.Exists(queueFile) && GogQueue.Load(queueFile).Count == 0, "GOG: the install queue is saved and read back, and removed when empty");
+        }
+        finally
+        {
+            File.Delete(queueFile);
+        }
+        string unins = Path.Combine(Path.GetTempPath(), $"zs5-gog-unins-{Environment.ProcessId}");
+        try
+        {
+            Directory.CreateDirectory(unins);
+            string other = Path.Combine(unins, "uninstall game.exe");
+            File.WriteAllBytes(other, []);
+            var byString = GogSetup.Uninstaller(unins, $"\"{other}\" /LOG");
+            File.WriteAllBytes(Path.Combine(unins, "unins000.exe"), []);
+            var byFolder = GogSetup.Uninstaller(unins, $"\"{other}\" /LOG");
+            check(byString == (other, "/LOG " + GogSetup.SilentSwitches) && byFolder == (Path.Combine(unins, "unins000.exe"), GogSetup.SilentSwitches)
+                  && GogSetup.Uninstaller(Path.Combine(unins, "missing"), null) == null && GogSetup.Command(@"C:\Games\X\unins000.exe /SILENT") == (@"C:\Games\X\unins000.exe", "/SILENT")
+                  && SteamUi.UninstallLabel("gog:5") == "Uninstall" && GogUninstall.Id("gog:5#a1b2c3") == 5 && GogUninstall.Id("steam:5") == null,
+                "GOG: uninstall uses unins000.exe in the game folder, else the registered uninstaller, run silently");
+        }
+        finally
+        {
+            Directory.Delete(unins, true);
+        }
+
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-gog-test-{Environment.ProcessId}");
+        Directory.CreateDirectory(temp);
+        using var server = new FakeCommunityServer();
+        try
+        {
+            var shelf = new Games.LibraryStore(new Storage.LocalStore(Path.Combine(temp, "test.db")));
+            shelf.ReplaceOwned([new OwnedGame(620, "Portal 2", 1, default)]);
+            using var account = new GogAccount(temp, () => shelf, live: true, new GogEndpoints(server.Url, server.Url, server.Url));
+            bool signedIn = account.SignInAsync("code-1").GetAwaiter().GetResult();
+            var calls = server.Requests.ToArray();
+            var exchange = calls.Length > 0 ? System.Web.HttpUtility.ParseQueryString(calls[0].Url.Query) : null;
+            check(signedIn && calls.Length == 4 && calls[0] is ("GET", { AbsolutePath: "/token" }, false) && exchange?["grant_type"] == "authorization_code" && exchange["code"] == "code-1"
+                  && exchange["redirect_uri"] == GogAuth.Redirect && calls.Skip(1).All(c => c.Token)
+                  && calls.Count(c => c.Url.AbsolutePath == "/account/getFilteredProducts") == 2,
+                "GOG fake server: the sign-in code is exchanged, then the name and every page of games are read with the token");
+            check(account.State is { Status: GogStatus.SignedIn, Account: "fakeuser", Owned: 1 } && shelf.GogOwned().Select(g => g.Key).SequenceEqual(["gog:1207658924"])
+                  && shelf.OwnedGames().Count == 1, "GOG fake server: owned games are saved next to Steam's without replacing them");
+            var saved = File.ReadAllBytes(Path.Combine(temp, "gog-account.bin"));
+            check(saved.Length > 0 && !System.Text.Encoding.UTF8.GetString(saved).Contains("fake-access"), "GOG fake server: the sign-in is saved encrypted");
+            server.Requests.Clear();
+            var installer = account.InstallerAsync(1207658924, CancellationToken.None).GetAwaiter().GetResult();
+            check(installer is { Files.Count: > 0 } && server.Requests.ToArray() is [("GET", { AbsolutePath: "/products/1207658924" }, true)], "GOG fake server: installers are listed with the token");
+            server.Requests.Clear();
+            string? access = account.RefreshAccessAsync().GetAwaiter().GetResult();
+            var asked = server.Requests.ToArray();
+            var query = asked.Length == 1 ? System.Web.HttpUtility.ParseQueryString(asked[0].Url.Query) : null;
+            check(access == "fake-access" && query?["grant_type"] == "refresh_token" && query["refresh_token"] == "fake-refresh" && !asked[0].Token,
+                "GOG fake server: the token is refreshed with the saved refresh token");
+            string folder = Path.Combine(temp, "dl");
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "en1installer1.part"), FakeCommunityServer.GogFileBytes[..100_000]);
+            var job = new GogQueued(1207658924, "The Witcher", temp, new Dictionary<string, string>(), []);
+            long counted = 0;
+            server.Ranges.Clear();
+            string fetched = account.FetchFileAsync(job, "1207658924/en1installer1", new GogFile("en1installer1", 300_000, $"{server.Url}/downlink/good"), folder, n => counted += n, CancellationToken.None).GetAwaiter().GetResult();
+            check(Path.GetFileName(fetched) == "setup-1.bin" && File.ReadAllBytes(fetched).AsSpan().SequenceEqual(FakeCommunityServer.GogFileBytes) && server.Ranges.ToArray() is ["bytes=100000-"]
+                  && counted == 300_000 && job.Done.SequenceEqual(["1207658924/en1installer1"]) && job.Names["1207658924/en1installer1"] == "setup-1.bin",
+                "GOG fake server: a partial download continues with a Range request and passes GOG's checksum");
+            bool refused = false;
+            try
+            {
+                account.FetchFileAsync(job, "1207658924/en1installer2", new GogFile("en1installer2", 300_000, $"{server.Url}/downlink/bad"), folder, _ => { }, CancellationToken.None).GetAwaiter().GetResult();
+            }
+            catch (GogVerifyException)
+            {
+                refused = true;
+            }
+            check(refused && !job.Done.Contains("1207658924/en1installer2"), "GOG fake server: a file with a wrong checksum and no signature is refused");
+            account.Run(GogCommand.SignOut);
+            check(shelf.GogOwned().Count == 0 && shelf.OwnedGames().Count == 1 && !File.Exists(Path.Combine(temp, "gog-account.bin")), "GOG fake server: signing out forgets GOG games and the sign-in only");
+        }
+        finally
+        {
+            Storage.LocalStore.CloseAll();
+            try
+            {
+                Directory.Delete(temp, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    static byte[] Zlib(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using (var z = new System.IO.Compression.ZLibStream(output, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true)) z.Write(data);
+        return output.ToArray();
+    }
+
+    static string Md5(byte[] data) => Convert.ToHexString(System.Security.Cryptography.MD5.HashData(data)).ToLowerInvariant();
+
+    static void GogContentTests(Action<bool, string> check)
+    {
+        const string builds = """
+            {"total_count":3,"count":3,"items":[
+              {"build_id":"9","product_id":"1","os":"windows","branch":"beta","version_name":"2.0 beta","generation":2,"link":"https://gog-cdn-fastly.gog.com/content-system/v2/meta/aa/bb/aabb"},
+              {"build_id":"8","product_id":"1","os":"windows","branch":null,"version_name":"1.5","generation":2,"link":"https://gog-cdn-fastly.gog.com/content-system/v2/meta/d8/1a/d81a"},
+              {"build_id":"7","product_id":"1","os":"windows","branch":null,"version_name":"1.0","generation":1,"link":"https://gog-cdn-fastly.gog.com/content-system/v1/manifests/1/windows/26593467/repository.json"}]}
+            """;
+        var build = GogContent.Build(builds);
+        check(build is { Id: "8", Generation: 2, Version: "1.5" } && GogContent.Build("""{"items":[]}""") == null
+              && GogContent.Build("""{"items":[{"branch":null,"generation":3,"link":"https://x/y"},{"branch":null,"generation":2,"link":"http://x/y"}]}""") == null,
+            "GOG content: the newest public Windows build is picked, never a beta branch or an unknown generation");
+
+        const string meta = """
+            {"version":2,"baseProductId":"1","buildId":"8","installDirectory":"Game","scriptInterpreter":false,
+             "depots":[{"manifest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1","size":100,"compressedSize":60,"productId":"1","languages":["en-US"]},
+                       {"manifest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2","size":90,"compressedSize":50,"productId":"1","languages":["de-DE"]},
+                       {"manifest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3","size":10,"compressedSize":5,"productId":"1","languages":["*"]},
+                       {"manifest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4","size":10,"compressedSize":5,"productId":"1","languages":["*"],"osBitness":["32"]},
+                       {"manifest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5","size":20,"compressedSize":15,"productId":"2","languages":["*"]},
+                       {"manifest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6","size":20,"compressedSize":15,"productId":"3","languages":["en-US"]}],
+             "products":[{"productId":"1","name":"Game","temp_executable":"galaxy_game.exe"},{"productId":"2","name":"DLC Two"},{"productId":"3","name":"DLC Three"}],
+             "dependencies":["MSVC2015_x64","DirectX"]}
+            """;
+        var compressed = Zlib(System.Text.Encoding.UTF8.GetBytes(meta));
+        var manifest = GogContent.BuildManifest(GogContent.Inflate(compressed));
+        check(compressed[0] == 0x78 && GogContent.Inflate(System.Text.Encoding.UTF8.GetBytes(meta)) == meta
+              && manifest is { Generation: 2, BaseProductId: "1", BuildId: "8", ScriptInterpreter: false } && manifest.Depots.Count == 6
+              && manifest.Dependencies.SequenceEqual(["MSVC2015_x64", "DirectX"]) && manifest.Products[0].TempExecutable == "galaxy_game.exe",
+            "GOG content: zlib-compressed and plain build manifests are read");
+        string? german = GogContent.PickLanguage(manifest, new System.Globalization.CultureInfo("de-AT"));
+        string? french = GogContent.PickLanguage(manifest, new System.Globalization.CultureInfo("fr-FR"));
+        var selected = GogContent.SelectDepots(manifest, new HashSet<string> { "2" }, german);
+        check(german == "de-DE" && french == "en-US"
+              && selected.Select(d => d.Manifest[^1]).SequenceEqual(['2', '3', '5'])
+              && GogContent.DownloadSize(manifest, new System.Globalization.CultureInfo("en-US")) == 65,
+            "GOG content: depots are picked by language, 64-bit, the game and owned DLCs only");
+
+        const string v1 = """
+            {"version":1,"product":{"rootGameID":"5","timestamp":"59764335","installDirectory":"Old Game","projectName":"x",
+              "gameIDs":[{"gameID":"5","name":{"en":"Old Game"},"dependencies":[]}],
+              "support_commands":[{"languages":["Neutral"],"argument":"","gameID":"5","systems":["Windows"],"executable":"/galaxy_old.exe"}],
+              "depots":[{"languages":["Neutral"],"manifest":"a-1.json","gameIDs":["5"],"size":"100","systems":["Windows"]},
+                        {"languages":["English"],"manifest":"a-2.json","gameIDs":["5"],"size":"300","systems":["Windows"]},
+                        {"languages":["German"],"manifest":"a-3.json","gameIDs":["5"],"size":"280","systems":["Windows"]},
+                        {"languages":["English"],"manifest":"a-4.json","gameIDs":["5"],"size":"9","systems":["Mac"]},
+                        {"redist":"nGlide_103","targetDir":"/"}]}}
+            """;
+        var old = GogContent.BuildManifest(v1);
+        string? oldLanguage = GogContent.PickLanguage(old, new System.Globalization.CultureInfo("de-DE"));
+        var oldDepots = GogContent.SelectDepots(old, new HashSet<string>(), oldLanguage);
+        check(old is { Generation: 1, BaseProductId: "5", Timestamp: "59764335" } && old.Dependencies.SequenceEqual(["nGlide_103"]) && old.SupportCommands is [{ GameId: "5", Executable: "/galaxy_old.exe" }]
+              && oldLanguage == "German" && oldDepots.Select(d => d.Manifest).SequenceEqual(["a-1.json", "a-3.json"])
+              && GogContent.PickLanguage(old, new System.Globalization.CultureInfo("ja-JP")) == "English" && GogContent.LanguageName("de-DE") == "german",
+            "GOG content: generation 1 builds are read, with language names and redistributables");
+
+        const string depot = """
+            {"version":2,"depot":{"items":[
+              {"type":"DepotFile","path":"bin\\game.exe","flags":["executable"],"md5":"0123456789abcdef0123456789abcdef","chunks":[{"md5":"11111111111111111111111111111111","size":10,"compressedMd5":"22222222222222222222222222222222","compressedSize":8},{"md5":"33333333333333333333333333333333","size":5,"compressedMd5":"44444444444444444444444444444444","compressedSize":4}]},
+              {"type":"DepotFile","path":"small.txt","sfcRef":{"offset":3,"size":4},"chunks":[{"md5":"55555555555555555555555555555555","size":4,"compressedMd5":"66666666666666666666666666666666","compressedSize":4}]},
+              {"type":"DepotFile","path":"galaxy_game.exe","flags":["executable","support"],"chunks":[{"md5":"77777777777777777777777777777777","size":4,"compressedMd5":"88888888888888888888888888888888","compressedSize":4}]},
+              {"type":"DepotDirectory","path":"saves"},
+              {"type":"DepotLink","path":"link","target":"bin"},
+              {"path":"empty.dat","chunks":[]}],
+             "smallFilesContainer":{"chunks":[{"md5":"99999999999999999999999999999999","size":20,"compressedMd5":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","compressedSize":12}]}}}
+            """;
+        var content = GogContent.DepotContent(depot, "1");
+        check(content.Files.Count == 4 && content.Files[0] is { Path: "bin\\game.exe", Size: 15, Transfer: 12, WholeMd5: "0123456789abcdef0123456789abcdef" }
+              && content.Files[1] is { InSfc: true, SfcOffset: 3, SfcSize: 4, WholeMd5: "55555555555555555555555555555555" }
+              && content.Files[2] is { Support: true, Path: "1/galaxy_game.exe" } && content.Files[3] is { Size: 0, Chunks.Count: 0 }
+              && content.Directories.SequenceEqual(["saves"]) && content.Sfc.Count == 1 && content.SfcMd5 == "99999999999999999999999999999999",
+            "GOG content: depot files, chunks, small files, support files and folders are read, links are skipped");
+        bool badChunk = false;
+        try
+        {
+            GogContent.DepotContent("""{"depot":{"items":[{"type":"DepotFile","path":"a","chunks":[{"md5":"../x","size":1,"compressedMd5":"y","compressedSize":1}]}]}}""", "1");
+        }
+        catch (FormatException)
+        {
+            badChunk = true;
+        }
+        var v1Content = GogContent.V1DepotContent("""{"version":1,"depot":{"name":"x","files":[{"offset":10,"path":"/5/galaxy_old.exe","size":7,"support":true,"hash":"0123456789abcdef0123456789abcdef","url":"5/main.bin"},{"path":"/data","directory":true}]}}""", "5");
+        check(badChunk && GogContent.GalaxyPath("d81afdd5959201c063e52321cef2fbb6") == "d8/1a/d81afdd5959201c063e52321cef2fbb6"
+              && v1Content.Files is [{ V1: true, V1Offset: 10, V1Size: 7, Support: true }] && v1Content.Directories.SequenceEqual(["/data"]),
+            "GOG content: chunk ids must be hashes, and generation 1 files keep their place in main.bin");
+
+        string root = Path.Combine(Path.GetTempPath(), "zs5 gog root");
+        check(GogContent.SafePath(root, "bin/game.exe") == Path.Combine(root, "bin", "game.exe") && GogContent.SafePath(root, "/5/x.exe") == Path.Combine(root, "5", "x.exe")
+              && GogContent.SafePath(root, "..\\evil.dll") == null && GogContent.SafePath(root, "a/../../evil.dll") == null && GogContent.SafePath(root, "C:\\Windows\\evil.dll") == null
+              && GogContent.SafePath(root, "a/b:stream") == null && GogContent.SafePath(root, "\\\\server\\share\\x") == null && GogContent.SafePath(root, "a/ ./b") == null
+              && GogContent.SafePath(root, "a/NUL.txt") == null && GogContent.SafePath(root, "") == null && GogContent.SafePath(root, "a/..") == null,
+            "GOG content: file paths that leave the install folder are refused");
+
+        var secure = GogContent.Endpoints("""
+            {"product_id":1,"type":"depot","urls":[
+              {"endpoint_name":"fastly","url_format":"{base_url}/token=nva={expires_at}~dirs={dirs}~token={token}{path}","parameters":{"base_url":"https://gog-cdn-fastly.gog.com","path":"/content-system/v2/store/1","expires_at":1700000000,"dirs":4,"token":"abc"},"priority":1,"fallback_only":true,"supports_generation":[2]},
+              {"endpoint_name":"gcore","url_format":"{base_url}{path}?t={token}","parameters":{"base_url":"https://gog-cdn.gcdn.co","path":"/content-system/v2/store/1","token":"xyz"},"priority":10,"fallback_only":false,"supports_generation":[1,2]},
+              {"endpoint_name":"old","url_format":"{base_url}{path}","parameters":{"base_url":"https://old","path":"/x"},"priority":20,"supports_generation":[1]}]}
+            """, 2);
+        var open = GogContent.Endpoints("""{"urls":[{"endpoint_name":"gcore","url":"https://gog-cdn.gcdn.co/content-system/v2/dependencies/store","url_format":"https://gog-cdn.gcdn.co/content-system/v2/dependencies/store","parameters":{},"priority":10,"supports_generation":[1,2],"fallback_only":false}]}""", 2);
+        check(secure.Count == 2 && GogContent.ChunkUrl(secure[0], "ab/cd/abcd") == "https://gog-cdn.gcdn.co/content-system/v2/store/1/ab/cd/abcd?t=xyz"
+              && GogContent.ChunkUrl(secure[1], "ab/cd/abcd") == "https://gog-cdn-fastly.gog.com/token=nva=1700000000~dirs=4~token=abc/content-system/v2/store/1/ab/cd/abcd"
+              && GogContent.ChunkUrl(open[0], "ab/cd/abcd") == "https://gog-cdn.gcdn.co/content-system/v2/dependencies/store/ab/cd/abcd",
+            "GOG content: chunk links are built from secure links and the redistributables link");
+
+        var redists = GogContent.Redists("""
+            {"depots":[{"dependencyId":"MSVC2015_x64","executable":{"arguments":"/install /quiet /norestart","path":"__redist/MSVC2015_x64/VC_redist.x64.exe"},"manifest":"cb76833001233e005a31bf1fa83b34fc","readableName":"Visual C++ 2015 x64","size":1,"compressedSize":1},
+                       {"dependencyId":"XNA_40","executable":{"arguments":"/qn","path":"__redist/XNA_40/xnafx40_redist.msi"},"manifest":"cb76833001233e005a31bf1fa83b34fd","readableName":"XNA 4.0"},
+                       {"dependencyId":"DOSBox073","executable":{"arguments":"","path":""},"manifest":"f668ba1d588baeece83237a94bd478fc","readableName":"DOSBox"},
+                       {"dependencyId":"Evil","executable":{"arguments":"","path":"__redist/../../evil.exe"},"manifest":"f668ba1d588baeece83237a94bd478fd"}]}
+            """);
+        string redistRoot = Path.Combine(root, "redist");
+        var vc = GogContent.RedistCommand(redistRoot, redists[0]);
+        var xna = GogContent.RedistCommand(redistRoot, redists[1]);
+        check(redists.Count == 4 && redists[0].Global && !redists[2].Global && vc?.Exe == Path.Combine(redistRoot, "__redist", "MSVC2015_x64", "VC_redist.x64.exe") && vc?.Args == "/install /quiet /norestart"
+              && xna?.Exe == "msiexec.exe" && xna?.Args == $"/i \"{Path.Combine(redistRoot, "__redist", "XNA_40", "xnafx40_redist.msi")}\" /qn"
+              && GogContent.RedistCommand(redistRoot, redists[2]) == null && GogContent.RedistCommand(redistRoot, redists[3]) == null
+              && GogContent.RedistOk(0) && GogContent.RedistOk(1638) && GogContent.RedistOk(3010) && !GogContent.RedistOk(1603),
+            "GOG content: redistributables run their own silent command, .msi through msiexec, never from outside the download folder");
+
+        string batch = GogContent.Batch([(@"C:\a b\vc.exe", "/quiet 100%"), ("msiexec.exe", "/i \"x.msi\" /qn")], @"C:\st", @"C:\st\r.txt");
+        var results = GogContent.BatchResults("0 0\r\n1 1603\r\nbad line\r\n");
+        check(batch.Contains("\"C:\\a b\\vc.exe\" /quiet 100%%\r\n>>\"C:\\st\\r.txt\" echo 0 %errorlevel%") && batch.Contains("msiexec.exe\" /i \"x.msi\" /qn")
+              && results.Count == 2 && results[0] == 0 && results[1] == 1603
+              && GogContent.SetupArgs(@"D:\GOG Games\Game\", "english", "en-US", "1", "8", "1.5", null).StartsWith("/VERYSILENT /DIR=\"D:\\GOG Games\\Game\" /Language=english"),
+            "GOG content: setup steps run from one script with their exit codes written down, for a single administrator prompt");
+
+        var play = GogContent.PlayTask("""
+            {"gameId":"1","name":"Game","playTasks":[{"category":"document","name":"Manual","path":"manual.pdf","type":"FileTask"},
+              {"category":"game","isPrimary":true,"name":"Game","path":"bin\\game.exe","arguments":"-windowed","workingDir":"bin","type":"FileTask"},
+              {"category":"tool","name":"Site","link":"https://gog.com","type":"URLTask"}]}
+            """);
+        var fallbackPlay = GogContent.PlayTask("""{"playTasks":[{"category":"document","path":"manual.pdf","type":"FileTask"},{"category":"game","path":"run.exe","type":"FileTask"}]}""");
+        check(play is { Path: "bin\\game.exe", Arguments: "-windowed", WorkingDir: "bin" } && fallbackPlay?.Path == "run.exe" && GogContent.PlayTask("""{"playTasks":[]}""") == null,
+            "GOG content: the game's exe comes from the primary play task in goggame-<id>.info");
+
+        string temp = Path.Combine(Path.GetTempPath(), $"zs5-gog-content-{Environment.ProcessId}");
+        try
+        {
+            Directory.CreateDirectory(temp);
+            var original = Enumerable.Range(0, 70_000).Select(i => (byte)(i * 7 % 253)).ToArray();
+            var parts = new[] { original[..30_000], original[30_000..60_000], original[60_000..] };
+            var packed = parts.Select(Zlib).ToArray();
+            var chunks = parts.Select((p, i) => new GogChunk(Md5(p), p.Length, Md5(packed[i]), packed[i].Length)).ToList();
+            var file = new GogDepotFile("data/big.bin", "1", false, chunks, Md5(original));
+            string target = Path.Combine(temp, "game");
+            string journal = Path.Combine(temp, "staging", "progress.txt");
+            GogPlanFile Plan() => GogPlanFile.From(file, GogContent.SafePath(target, file.Path)!, "1");
+            var byCompressed = Enumerable.Range(0, 3).ToDictionary(i => chunks[i].CompressedMd5, i => packed[i]);
+            var asked = new System.Collections.Concurrent.ConcurrentBag<int>();
+            long reported = 0;
+            using (var assembler = new GogAssembler(journal, (piece, _) => { asked.Add(piece.Index); return Task.FromResult(byCompressed[piece.CompressedMd5!]); }))
+            {
+                assembler.Progress += n => Interlocked.Add(ref reported, n);
+                assembler.RunAsync([Plan()], CancellationToken.None).GetAwaiter().GetResult();
+                check(File.ReadAllBytes(Path.Combine(target, "data", "big.bin")).AsSpan().SequenceEqual(original) && asked.Count == 3 && reported == packed.Sum(p => p.Length) && assembler.IsDone(Plan()),
+                    "GOG content: chunks are downloaded in parallel, checked, unpacked and put together into the file");
+            }
+
+            File.Delete(Path.Combine(target, "data", "big.bin"));
+            File.Delete(journal);
+            using (var first = new GogAssembler(journal, (piece, _) => piece.Index == 2 ? throw new HttpRequestException("network down") : Task.FromResult(byCompressed[piece.CompressedMd5!]), parallel: 1))
+            {
+                bool stopped = false;
+                try
+                {
+                    first.RunAsync([Plan()], CancellationToken.None).GetAwaiter().GetResult();
+                }
+                catch (HttpRequestException)
+                {
+                    stopped = true;
+                }
+                check(stopped && !first.IsDone(Plan()), "GOG content: a network error stops the download and keeps what is finished");
+            }
+            asked.Clear();
+            using (var second = new GogAssembler(journal, (piece, _) => { asked.Add(piece.Index); return Task.FromResult(byCompressed[piece.CompressedMd5!]); }))
+            {
+                long before = second.DoneBytes([Plan()]);
+                second.RunAsync([Plan()], CancellationToken.None).GetAwaiter().GetResult();
+                check(before == packed[0].Length + packed[1].Length && asked.ToArray() is [2] && second.IsDone(Plan())
+                      && File.ReadAllBytes(Path.Combine(target, "data", "big.bin")).AsSpan().SequenceEqual(original),
+                    "GOG content: after a restart only the missing chunks are downloaded, and the resumed file is checked again");
+            }
+
+            File.Delete(journal);
+            bool refused = false;
+            using (var bad = new GogAssembler(journal, (piece, _) => Task.FromResult(piece.Index == 1 ? Zlib([1, 2, 3]) : byCompressed[piece.CompressedMd5!])))
+            {
+                try
+                {
+                    bad.RunAsync([Plan()], CancellationToken.None).GetAwaiter().GetResult();
+                }
+                catch (GogVerifyException)
+                {
+                    refused = true;
+                }
+                check(refused && !bad.IsDone(Plan()), "GOG content: a chunk that doesn't match its checksum is refused");
+            }
+
+            var blob = Enumerable.Range(0, 40).Select(i => (byte)i).ToArray();
+            var oldFile = new GogDepotFile("old/file.dat", "5", false, [], Md5(blob[10..30]), V1Offset: 10, V1Size: 20);
+            File.Delete(journal);
+            using (var ranged = new GogAssembler(journal, (piece, _) => Task.FromResult(blob[(int)piece.SourceOffset..(int)(piece.SourceOffset + piece.Size)])))
+            {
+                var plan = GogPlanFile.From(oldFile, Path.Combine(target, "old", "file.dat"), "5");
+                ranged.RunAsync([plan], CancellationToken.None).GetAwaiter().GetResult();
+                check(plan.Ranged && plan.Pieces is [{ SourceOffset: 10, Size: 20 }] && File.ReadAllBytes(plan.Path).AsSpan().SequenceEqual(blob.AsSpan(10, 20)),
+                    "GOG content: generation 1 files are read from their byte range and checked with the file's md5");
+            }
+
+            var smallA = "alpha"u8.ToArray();
+            var smallB = "bravo!"u8.ToArray();
+            var sfcBytes = smallA.Concat(smallB).ToArray();
+            File.WriteAllBytes(Path.Combine(temp, "sfc.bin"), sfcBytes);
+            var fileA = GogPlanFile.From(new GogDepotFile("a.txt", "1", false, [new GogChunk(Md5(smallA), 5, Md5(Zlib(smallA)), 9)], null, 0, 5), Path.Combine(target, "a.txt"), "1");
+            var fileB = GogPlanFile.From(new GogDepotFile("b.txt", "1", false, [new GogChunk(Md5("other!"u8.ToArray()), 6, Md5(Zlib(smallB)), 9)], null, 5, 6), Path.Combine(target, "b.txt"), "1");
+            using (var sfc = new GogAssembler(journal, (_, _) => throw new InvalidOperationException()))
+            {
+                var failed = sfc.ExtractAsync(Path.Combine(temp, "sfc.bin"), [(fileA, 0, 5), (fileB, 5, 6)], CancellationToken.None).GetAwaiter().GetResult();
+                check(File.ReadAllText(Path.Combine(target, "a.txt")) == "alpha" && sfc.IsDone(fileA) && failed.SequenceEqual([fileB]) && !File.Exists(Path.Combine(target, "b.txt")),
+                    "GOG content: small files come out of the container when they match their md5, the rest are downloaded on their own");
+            }
+
+            var queueFile = Path.Combine(temp, "queue.json");
+            GogQueue.Save(queueFile, [new GogQueued(1, "Game", @"D:\GOG Games", new Dictionary<string, string>(), [], GogQueued.Content, true)]);
+            File.WriteAllText(Path.Combine(temp, "old-queue.json"), """[{"Id":2,"Name":"Old","Folder":"D:\\GOG Games","Names":{},"Done":[]}]""");
+            check(GogQueue.Load(queueFile) is [{ Method: GogQueued.Content, Created: true }] && GogQueue.Load(Path.Combine(temp, "old-queue.json")) is [{ Method: "", Created: false }],
+                "GOG content: the install method is kept in the queue, and older queue files still load");
+
+            string installed = Path.Combine(temp, "installed.json");
+            string folder = Path.Combine(temp, "GOG Games", "Game");
+            Directory.CreateDirectory(folder);
+            var record = new GogInstalled(1, "Game", folder, Path.Combine(folder, "game.exe"), "8", "1.5");
+            GogInstalls.Put(installed, record);
+            GogInstalls.Put(installed, record with { Version = "1.6" });
+            var back = GogInstalls.Find(installed, 1);
+            check(back?.Version == "1.6" && GogInstalls.Load(installed).Count == 1
+                  && GogInstalls.CanRemove(back, folder + "\\", null) && GogInstalls.CanRemove(back, folder, folder.ToUpperInvariant())
+                  && !GogInstalls.CanRemove(back, Path.Combine(temp, "GOG Games"), null) && !GogInstalls.CanRemove(back, folder, @"E:\Elsewhere\Game")
+                  && !GogInstalls.CanRemove(null, folder, null) && !GogInstalls.CanRemove(back with { Folder = "C:\\" }, "C:\\", null)
+                  && !GogInstalls.CanRemove(back with { Folder = Path.GetPathRoot(folder) + "Game" }, Path.GetPathRoot(folder) + "Game", null),
+                "GOG content: uninstall only deletes the folder recorded for that game, never a drive or a top folder");
+            GogInstalls.Remove(installed, 1);
+            check(GogInstalls.Find(installed, 1) == null && !File.Exists(installed), "GOG content: the install record is removed after uninstall");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(temp, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    static partial void FakePriceTests(Action<bool, string> check, string temp, Storage.LocalStore store, FakeCommunityServer server);
+
+    static partial void ClosedTests(Action<bool, string> check);
+
+    static partial void RecommenderTests(Action<bool, string> check, Discovery.SteamStore store);
+
+    static partial void DiscoverStore(ref int code);
+
+    public static int Discover()
+    {
+        int code = -1;
+        DiscoverStore(ref code);
+        if (code == -1) Console.WriteLine("--discover is only in builds with the Store.");
+        return code == -1 ? 1 : code;
+    }
+
+    static void DiscoveryTests(Action<bool, string> check)
+    {
+        static string TagJson(int[] tags) => string.Join(",", tags.Select((t, i) => "{\"tagid\":" + t + ",\"weight\":" + (1000 - i * 100) + "}"));
+        string Item(int id, string name, int type, int percent, int[] tags, int descriptor = 0, bool free = false) =>
+            "{\"appid\":" + id + ",\"success\":1,\"name\":\"" + name + "\",\"type\":" + type + ",\"is_free\":" + (free ? "true" : "false") + ",\"content_descriptorids\":[" + descriptor + "],\"tags\":[" + TagJson(tags)
+            + "],\"reviews\":{\"summary_filtered\":{\"review_count\":5000,\"percent_positive\":" + percent + ",\"review_score_label\":\"Very Positive\"}},\"release\":{\"steam_release_date\":1600000000},"
+            + "\"assets\":{\"asset_url_format\":\"steam/apps/" + id + "/${FILENAME}\",\"library_capsule\":\"cover.jpg\"}}";
+        var items = new Dictionary<int, string>
+        {
+            [1] = Item(1, "Seed", 0, 97, [1, 2, 3]),
+            [10] = Item(10, "Match", 0, 95, [1, 2]),
+            [11] = Item(11, "Racer", 0, 90, [4]),
+            [12] = Item(12, "Owned", 0, 95, [1, 2]),
+            [13] = Item(13, "Adult", 0, 95, [1, 2], 3),
+            [14] = Item(14, "Soundtrack", 4, 95, [1, 2]),
+            [16] = Item(16, "HADES™", 0, 95, [1, 2]),
+            [17] = Item(17, "Free Gacha", 0, 95, [1, 2], free: true),
+        };
+        Task<string> Fetch(string url)
+        {
+            string input = Uri.UnescapeDataString(url);
+            if (url.Contains("GetTagList"))
+                return Task.FromResult("""{"response":{"tags":[{"tagid":1,"name":"Roguelike"},{"tagid":2,"name":"Action"},{"tagid":3,"name":"Singleplayer"},{"tagid":4,"name":"Racing"}]}}""");
+            if (url.Contains("Query"))
+                return Task.FromResult(input.Contains("tagids") ? """{"response":{"ids":[{"appid":10},{"appid":12},{"appid":13},{"appid":14},{"appid":16},{"appid":17}]}}""" : """{"response":{"ids":[{"appid":11},{"appid":10},{"appid":17}]}}""");
+            var ids = System.Text.RegularExpressions.Regex.Matches(input, "\"appid\":(\\d+)").Select(m => int.Parse(m.Groups[1].Value)).Where(items.ContainsKey);
+            return Task.FromResult("{\"response\":{\"store_items\":[" + string.Join(",", ids.Select(i => items[i])) + "]}}");
+        }
+        var store = new Discovery.SteamStore(null, "RO", Fetch);
+        var apps = store.AppsAsync([10, 99]).GetAwaiter().GetResult();
+        check(apps.Count == 1 && apps[10].Art[ArtKind.Cover] == "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/10/cover.jpg" && apps[10].Game,
+            "Steam store items are read with their art and tags");
+        check(store.AppsAsync([17]).GetAwaiter().GetResult()[17] is { Free: true, Sold: false } && !apps[10].Free, "Free games on Steam are recognised");
+        RecommenderTests(check, store);
     }
 
     static void PortTests(Action<bool, string> check)
@@ -1292,6 +1812,45 @@ static class Diagnostics
             ah.Render(outL, outR);
             Check(outL.Any(v => Math.Abs(v) > 0.3f), "Audio haptics produces actuator samples");
 
+            float Peak(Func<int, double> amp, int blocks, int from)
+            {
+                ah.Reset();
+                var buf = new float[480 * 2];
+                double ph = 0;
+                float peak = 0;
+                for (int block = 0; block < blocks; block++)
+                {
+                    for (int i = 0; i < 480; i++)
+                    {
+                        buf[i * 2] = buf[i * 2 + 1] = (float)(Math.Sin(ph) * amp(block));
+                        ph += 2 * Math.PI * 60 / 48000;
+                    }
+                    ah.Feed(buf);
+                    if (block >= from) peak = Math.Max(peak, ah.Level);
+                }
+                return peak;
+            }
+            ahCfg.AudioHapticsHitsOnly = true;
+            float steady = Peak(_ => 0.3, 300, 200), hit = Peak(b => b < 100 ? 0 : 0.3, 112, 100);
+            float hitTail = Peak(b => b < 100 ? 0 : 0.3, 200, 180);
+            ahCfg.AudioHapticsHitsOnly = false;
+            Check(steady < 0.1f && hit > 0.5f && hitTail < 0.1f,
+                $"Hits only ignores steady bass such as music and keeps sudden hits (steady: {steady:F2}, hit: {hit:F2}, held: {hitTail:F2})");
+            ahCfg.AudioHapticsIntensity = 500;
+            ahCfg.Now.Profile = new GameProfile { AudioHapticsIntensity = 400 };
+            Check(ahCfg.Now.AudioHapticsIntensity == AudioHaptics.MaxIntensity, "Audio haptics intensity is capped at 200%, also from older profiles");
+            string cfgDir = Path.Combine(Path.GetTempPath(), "ZerkSense5", "selftest-config");
+            Directory.CreateDirectory(cfgDir);
+            string oldCfg = Path.Combine(cfgDir, "old.json"), seenCfg = Path.Combine(cfgDir, "seen.json"), newCfg = Path.Combine(cfgDir, "new.json");
+            File.WriteAllText(oldCfg, """{ "detectFullscreenApps": true }""");
+            File.WriteAllText(seenCfg, """{ "detectFullscreenApps": true, "onboarded": false }""");
+            File.Delete(newCfg);
+            var fromOld = Config.Load(oldCfg);
+            Check(!fromOld.DetectFullscreenApps && !fromOld.Onboarded && Config.Load(seenCfg).DetectFullscreenApps && !Config.Load(newCfg).DetectFullscreenApps,
+                "Fullscreen app detection is off for new and updated installs and stays on once chosen after the setup guide");
+            ahCfg.Now.Profile = null;
+            ahCfg.AudioHapticsIntensity = 100;
+
             var rum = new RumbleEngine(ahCfg, () => null, ahMixer);
             ah.Enabled = false;
             rum.Set(255, 0);
@@ -1394,12 +1953,17 @@ static class Diagnostics
 
         GyroTests(cfg, Check);
         LibraryTests(Check);
+        StoreIconTests(Check);
         InjectTests(Check);
         StoreTests(Check);
         CommunityTests(Check);
         PredictionTests(Check);
         PortTests(Check);
+        ClosedTests(Check);
+        DiscoveryTests(Check);
         FakeServerTests(Check);
+        GogTests(Check);
+        GogContentTests(Check);
 
         Log.Info(failures == 0 ? "Self-test passed" : $"Self-test: {failures} failure(s)");
         return failures == 0 ? 0 : 1;
@@ -1474,6 +2038,35 @@ static class Diagnostics
         {
             InjectionSafety.Forget(dir);
             Directory.Delete(dir, true);
+        }
+    }
+
+    static void StoreIconTests(Action<bool, string> check)
+    {
+        (string Key, string Source, StoreKind Kind)[] known =
+        [
+            ("steam:620", "Steam", StoreKind.Steam), ("epic:Fortnite", "Epic Games", StoreKind.Epic), ("gog:1207658924", "GOG", StoreKind.Gog),
+            ("ubisoft:5", "Ubisoft Connect", StoreKind.Ubisoft), ("xbox:halo", "Xbox", StoreKind.Xbox),
+            ("dir:diablo iv", "Blizzard Entertainment", StoreKind.BattleNet), ("dir:fc 25", "Electronic Arts", StoreKind.Ea),
+            ("dir:valorant", "Riot Games", StoreKind.Riot), ("dir:gta v", "Rockstar Games", StoreKind.Rockstar),
+            ("steam:1091500", "", StoreKind.Steam), ("gog:1", "", StoreKind.Gog), ("dir:x", "EA app", StoreKind.Ea), ("dir:y", "Battle.net", StoreKind.BattleNet),
+        ];
+        var wrong = known.Where(k => GameStores.For(k.Key, k.Source) is var b && (b.Kind != k.Kind || b.IsGeneric)).Select(k => k.Key).ToList();
+        check(wrong.Count == 0, "Every store the library scans has its own icon" + (wrong.Count > 0 ? ": " + string.Join(", ", wrong) : ""));
+        check(GameStores.For("rom:ps2:sotc", "PlayStation 2") is { Kind: StoreKind.Emulated, Name: "Emulated · PlayStation 2" }
+              && GameStores.For("rom:x", "Emulated").Name == "Emulated", "Emulated games get the emulated icon");
+        string[] local = ["Games folder", "Added manually", "Fullscreen app", "Bethesda Softworks", "Native port", ""];
+        check(local.All(s => GameStores.For("dir:z", s) is { Kind: StoreKind.Other } b && b.Name == (s.Length == 0 ? "Other" : s)),
+            "Unknown sources fall back to the generic icon and keep their name");
+        try
+        {
+            var icons = (System.Windows.ResourceDictionary)System.Windows.Application.LoadComponent(new Uri("/ZerkSense5;component/UI/StoreIcons.xaml", UriKind.Relative));
+            var missing = Enum.GetValues<StoreKind>().Where(k => icons[new StoreBrand(k, "").IconKey] is not System.Windows.Media.Geometry g || g.IsEmpty()).ToList();
+            check(missing.Count == 0, "Every store has an icon resource" + (missing.Count > 0 ? ": " + string.Join(", ", missing) : ""));
+        }
+        catch (Exception e) when (e is System.Windows.Markup.XamlParseException or IOException or InvalidOperationException or FormatException)
+        {
+            check(false, "Store icons load: " + e.Message);
         }
     }
 

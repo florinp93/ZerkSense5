@@ -9,6 +9,7 @@
             <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
             <Setter Property="VirtualizingPanel.CacheLengthUnit" Value="Page" />
             <Setter Property="VirtualizingPanel.CacheLength" Value="1,1" />
+            <Setter Property="Padding" Value="0,22,0,40" />
             <Setter Property="ItemsPanel">
                 <Setter.Value>
                     <ItemsPanelTemplate>
@@ -19,7 +20,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ItemsControl">
-                        <ScrollViewer Style="{StaticResource HScroll}" CanContentScroll="True" Padding="0,22,0,40">
+                        <ScrollViewer Style="{StaticResource HScroll}" CanContentScroll="True" Padding="{TemplateBinding Padding}">
                             <ItemsPresenter />
                         </ScrollViewer>
                     </ControlTemplate>
@@ -62,14 +63,15 @@
                 </StackPanel>
             </Grid>
             <StackPanel x:Name="Filters" Orientation="Horizontal" Margin="0,26,0,0" hub:HubFocus.Group="filters" />
+            <StackPanel x:Name="StoreFilters" Orientation="Horizontal" Margin="0,14,0,0" hub:HubFocus.Group="stores" />
         </StackPanel>
 
         <Grid Grid.Row="1">
-            <ItemsControl x:Name="CoverList" ItemsSource="{Binding CoverRows}" Style="{StaticResource VirtualRows}"
+            <ItemsControl x:Name="CoverList" ItemsSource="{Binding CoverRows}" Style="{StaticResource VirtualRows}" Padding="0,6,0,40"
                           Visibility="{Binding ViewCovers, Converter={StaticResource Show}}" hub:HubFocus.Group="grid">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource CoverTile}" Margin="64,0,40,26">
+                        <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource CoverTile}" Margin="64,16,40,10">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Orientation="Horizontal" />
@@ -79,11 +81,11 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <ItemsControl x:Name="WideList" ItemsSource="{Binding WideRows}" Style="{StaticResource VirtualRows}"
+            <ItemsControl x:Name="WideList" ItemsSource="{Binding WideRows}" Style="{StaticResource VirtualRows}" Padding="0,6,0,40"
                           Visibility="{Binding ViewWide, Converter={StaticResource Show}}" hub:HubFocus.Group="wide">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource WideTile}" Margin="64,0,40,26">
+                        <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource WideTile}" Margin="64,16,40,10">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Orientation="Horizontal" />

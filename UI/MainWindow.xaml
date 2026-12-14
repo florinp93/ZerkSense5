@@ -391,6 +391,8 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <RadioButton x:Name="NavGames" GroupName="nav" Style="{StaticResource NavButton}" Content="Library"
                                  IsChecked="{Binding PageIndex, Converter={StaticResource Option}, ConverterParameter=1}" />
+                    <RadioButton x:Name="NavStore" GroupName="nav" Style="{StaticResource NavButton}" Content="Store" Visibility="{Binding StoreEnabled, Converter={StaticResource Visible}}"
+                                 IsChecked="{Binding PageIndex, Converter={StaticResource Option}, ConverterParameter=4}" />
                     <RadioButton x:Name="NavController" GroupName="nav" Style="{StaticResource NavButton}" Content="Controller"
                                  IsChecked="{Binding PageIndex, Converter={StaticResource Option}, ConverterParameter=0}" />
                     <RadioButton x:Name="NavPerformance" GroupName="nav" Style="{StaticResource NavButton}" Content="Performance"
@@ -551,10 +553,7 @@
                             </Border>
                         </StackPanel>
                         <Grid Width="200" Margin="0,0,12,0">
-                            <TextBox Text="{Binding GameFilter, UpdateSourceTrigger=PropertyChanged, Delay=200}" Padding="32,7,10,7" />
-                            <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource Subtext}" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
-                            <TextBlock Text="Search" Foreground="{StaticResource Faint}" FontSize="13" Margin="32,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
-                                       Visibility="{Binding FilterEmpty, Converter={StaticResource Visible}}" />
+                            <TextBox Style="{StaticResource SearchBox}" Tag="Search" AutomationProperties.Name="Search the library" Text="{Binding GameFilter, UpdateSourceTrigger=PropertyChanged, Delay=200}" />
                         </Grid>
                         <Border Style="{StaticResource SegmentHost}" Margin="0,0,12,0">
                             <StackPanel Orientation="Horizontal">
@@ -569,22 +568,45 @@
                         <Button Content="Add game" Style="{StaticResource GhostButton}" Command="{Binding AddGame}" />
                     </StackPanel>
                 </Grid>
+                <Border Style="{StaticResource SegmentHost}" HorizontalAlignment="Left" Margin="0,0,0,16" Visibility="{Binding HasStoreFilters, Converter={StaticResource Visible}}">
+                    <ItemsControl ItemsSource="{Binding StoreFilters}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <RadioButton GroupName="store" Style="{StaticResource Segment}" IsChecked="{Binding Selected, Mode=OneWay}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
+                                             Command="{Binding DataContext.FilterStore, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{Binding Icon}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" Stretch="Uniform" Width="12" Height="12"
+                                              VerticalAlignment="Center" Margin="0,0,7,0" Visibility="{Binding HasIcon, Converter={StaticResource Visible}}" />
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16" Padding="16,12" Visibility="{Binding HasDownloads, Converter={StaticResource Visible}}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource Success}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <TextBlock Text="Steam downloads" Style="{StaticResource Label}" VerticalAlignment="Center" />
+                            <TextBlock Text="Downloads" Style="{StaticResource Label}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding DownloadsSummary}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0" />
-                            <Button Content="Pause, resume or cancel in Steam" Style="{StaticResource LinkButton}" Command="{Binding ManageDownloads}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                            <Button Content="Pause, resume or cancel in Steam" Style="{StaticResource LinkButton}" Command="{Binding ManageDownloads}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                    Visibility="{Binding HasSteamDownloads, Converter={StaticResource Visible}}" />
                         </StackPanel>
                         <ItemsControl ItemsSource="{Binding Downloads}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="0,6,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="240" /><ColumnDefinition Width="*" /><ColumnDefinition Width="300" /></Grid.ColumnDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="240" /><ColumnDefinition Width="*" /><ColumnDefinition Width="300" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,14,0" />
                                         <ProgressBar Grid.Column="1" Style="{StaticResource DownloadBar}" Height="6" Value="{Binding Progress, Mode=OneWay}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{Binding Line}" FontSize="12" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" />
+                                        <Button Grid.Column="3" Content="Cancel" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                Command="{Binding DataContext.CancelDownload, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                Visibility="{Binding CanCancel, Converter={StaticResource Visible}}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -624,10 +646,15 @@
                                                                 Visibility="{Binding Running, Converter={StaticResource Visible}}">
                                                             <TextBlock Text="Playing" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" />
                                                         </Border>
-                                                        <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Scrim}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
-                                                                ToolTip="Not installed" Visibility="{Binding CanInstall, Converter={StaticResource Visible}}">
-                                                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                        </Border>
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
+                                                            <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Scrim}" Margin="0,0,6,0"
+                                                                    ToolTip="Not installed" Visibility="{Binding CanInstall, Converter={StaticResource Visible}}">
+                                                                <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource Scrim}" ToolTip="{Binding StoreName}" AutomationProperties.Name="{Binding StoreName}">
+                                                                <Path Data="{Binding StoreIcon}" Fill="{StaticResource Text}" Stretch="Uniform" Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                        </StackPanel>
                                                         <Grid VerticalAlignment="Bottom" Height="6" Margin="8" Visibility="{Binding IsDownloading, Converter={StaticResource Visible}}">
                                                             <Border CornerRadius="3" Background="{StaticResource Scrim}" />
                                                             <ProgressBar Style="{StaticResource DownloadBar}" Value="{Binding DownloadProgress, Mode=OneWay}" />
@@ -661,7 +688,11 @@
                                         </Grid>
                                     </Border>
                                     <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="{Binding StoreIcon}" Fill="{StaticResource Subtext}" Stretch="Uniform" Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,7,0"
+                                              ToolTip="{Binding StoreName}" AutomationProperties.Name="{Binding StoreName}" />
+                                        <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Subtext}" VerticalAlignment="Center" />
+                                    </StackPanel>
                                     <Button Grid.Column="3" Style="{StaticResource TilePlay}" Width="30" Height="30" Margin="14,0,0,0" ToolTip="{Binding ActionText}"
                                             Command="{Binding DataContext.Play, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                     <TextBlock Grid.Column="4" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{StaticResource Faint}" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -701,7 +732,11 @@
                                 </Grid>
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Text="{Binding SelectedName}" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding SelectedSource}" Style="{StaticResource Hint}" FontSize="13" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{Binding SelectedGame.StoreIcon}" Fill="{StaticResource Subtext}" Stretch="Uniform" Width="13" Height="13" VerticalAlignment="Center" Margin="0,1,7,0"
+                                              ToolTip="{Binding SelectedGame.StoreName}" AutomationProperties.Name="{Binding SelectedGame.StoreName}" />
+                                        <TextBlock Text="{Binding SelectedSource}" Style="{StaticResource Hint}" FontSize="13" VerticalAlignment="Center" />
+                                    </StackPanel>
                                     <TextBlock Text="{Binding SelectedFacts}" Style="{StaticResource Hint}" FontSize="13" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding SelectedFacts}" Visibility="{Binding HasSelectedFacts, Converter={StaticResource Visible}}" />
                                     <TextBlock Text="{Binding SelectedPlayed}" Style="{StaticResource Hint}" FontSize="13" Margin="0,2,0,0"
@@ -1248,9 +1283,17 @@
                                 <StackPanel>
                                     <TextBlock Text="Tune audio haptics" Style="{StaticResource CardTitle}" Margin="0,0,0,4" />
                                     <Grid Style="{StaticResource Row}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Hits only" Style="{StaticResource Label}" FontSize="13" />
+                                            <TextBlock Text="Feel impacts and explosions, not music or steady sound." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding AudioHapticsHitsOnly}" />
+                                    </Grid>
+                                    <Grid Style="{StaticResource Row}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="Intensity" Style="{StaticResource Label}" FontSize="13" />
-                                        <Slider Grid.Column="1" Minimum="0" Maximum="300" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AudioHapticsIntensity}" />
+                                        <Slider Grid.Column="1" Minimum="0" Maximum="200" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AudioHapticsIntensity}" />
                                         <TextBlock Grid.Column="2" Text="{Binding AudioHapticsIntensityText}" Style="{StaticResource Value}" />
                                     </Grid>
                                     <Grid Style="{StaticResource Row}">
@@ -1786,6 +1829,8 @@
                 </ScrollViewer>
             </Grid>
 
+            <ContentControl x:Name="StoreHost" Visibility="{Binding OnStore, Converter={StaticResource Visible}}" Focusable="False" />
+
             <Grid Margin="28,22,28,0" Visibility="{Binding OnPerformance, Converter={StaticResource Visible}}" ui:Motion.Reveal="True">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="340" /></Grid.ColumnDefinitions>
                 <DockPanel>
@@ -1869,6 +1914,16 @@
                 <Grid Grid.Column="2" Margin="0,4,0,24">
                     <StackPanel Width="720" HorizontalAlignment="Left" Visibility="{Binding SettingsSection, Converter={StaticResource OptionVisible}, ConverterParameter=0}">
                         <Border Style="{StaticResource CardBorder}">
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Setup guide" Style="{StaticResource Label}" />
+                                    <TextBlock Text="Walks through drivers, your controller, game folders and accounts, and performance sharing." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Open" Style="{StaticResource GhostButton}" Command="{Binding OpenOnboarding}" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
                                 <Grid Style="{StaticResource Row}">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -1942,12 +1997,36 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="Show games you own but haven't installed" Style="{StaticResource Label}" />
-                                            <TextBlock Text="They get an Install button. Steam downloads them in the background to its default drive." Style="{StaticResource Hint}" />
+                                            <TextBlock Text="Steam and GOG games you own get an Install button." Style="{StaticResource Hint}" />
                                         </StackPanel>
                                         <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding ShowOwnedGames}" />
                                     </Grid>
                                     <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0"
                                                Text="Signing in uses Steam's own QR code sign-in, the same as the Steam app. Zerk Sense 5 never sees your password; the sign-in is stored encrypted for your Windows account on this PC and is only used to read your game list." />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="GOG account" Style="{StaticResource CardTitle}" />
+                                            <TextBlock Text="{Binding GogStatusText}" Style="{StaticResource Label}" FontSize="13" />
+                                            <TextBlock Text="{Binding GogDetail}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                                            <Button Content="{Binding GogSignInText}" Style="{StaticResource AccentButton}" Command="{Binding GogSignIn}"
+                                                    Visibility="{Binding GogCanSignIn, Converter={StaticResource Visible}}" />
+                                            <StackPanel Orientation="Horizontal" Visibility="{Binding GogSignedIn, Converter={StaticResource Visible}}">
+                                                <Button Content="Update now" Style="{StaticResource GhostButton}" Command="{Binding GogRefresh}" IsEnabled="{Binding GogIdle}" Margin="0,0,8,0" />
+                                                <Button Content="Sign out" Style="{StaticResource GhostButton}" Command="{Binding GogSignOut}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{Binding GogMessage}" Style="{StaticResource Hint}" Foreground="{StaticResource Warning}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                               Visibility="{Binding HasGogMessage, Converter={StaticResource Visible}}" />
+                                    <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                               Text="Sign in on GOG's own page. Zerk Sense 5 never sees your password; the sign-in is stored encrypted for your Windows account on this PC. Install downloads GOG's offline installer and runs it, so GOG Galaxy isn't needed." />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CardBorder}">
@@ -2093,7 +2172,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Detect other fullscreen games" Style="{StaticResource Label}" />
-                                        <TextBlock Text="Launcher games are always detected. This also catches fullscreen 3D apps from elsewhere." Style="{StaticResource Hint}" />
+                                        <TextBlock Text="Launcher games and games in your folders are always detected. When on, any fullscreen 3D app counts as a game too." Style="{StaticResource Hint}" />
                                     </StackPanel>
                                     <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding DetectFullscreenApps}" />
                                 </Grid>

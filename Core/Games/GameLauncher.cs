@@ -203,8 +203,11 @@ static class ShellLaunch
     static readonly Guid ShellBrowserIid = typeof(IShellBrowser).GUID;
     static readonly Guid DispatchIid = new("00020400-0000-0000-C000-000000000046");
 
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+
     public static bool Run(string file, string? folder, string arguments = "", bool hidden = false)
     {
+        AllowSetForegroundWindow(-1);
         object? windows = null;
         try
         {

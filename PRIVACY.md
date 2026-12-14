@@ -48,6 +48,25 @@ Predictions are read separately from sharing and work whether or not you share. 
 
 To read them the app sends your GPU model, CPU model, whether the PC is a laptop and the resolution you set under **How you like to play**. No token, no game names and no list of your games are sent. The server answers with every game that has enough shared sessions for a PC like yours, and the app matches them to your library on your PC. The answer is cached for an hour.
 
+## Store in Couch Mode
+
+The Store (recommendations, similar games and prices, in Couch Mode and in the window) is a preview and off unless the app is started with it turned on. When it is on:
+
+- Recommendations are worked out on your PC from the games you play and own. To get tags, reviews and art the app asks the public Steam store about the Steam app ids of the games you play most and of the games it may suggest, with your country code for availability. No Steam account, token or play time is sent.
+- Prices come from GG.deals through our server. The app sends the Steam app ids of the games on screen and a price region; our server passes only those ids and the region to GG.deals.
+
+## GOG account
+
+Signing in to GOG is optional and separate from community sharing. Nothing about it goes to our server.
+
+- Sign-in happens on GOG's own page (auth.gog.com) inside the app. Zerk Sense 5 never sees your password; it receives only the one-time code GOG gives back and exchanges it with GOG for a sign-in token, the same way GOG Galaxy and other open-source GOG clients do.
+- With that token the app reads, from GOG only: your GOG user name, the list of games you own (id, title and which systems they run on), and, when you press Install, the game's build list, file lists and download links from GOG's content system (or, when that can't serve the game, the installer list and download links for the game, its DLCs and language packs), and the ids of everything you own (to find which DLCs are yours). The size shown before an install comes from the public build list, without the token.
+- Stored on your PC: the token in `%LOCALAPPDATA%\ZerkSense5\gog-account.bin`, encrypted for your Windows user, and the id and title of each owned Windows game in the library database. The token is never written to the logs.
+- The window's sign-in page keeps GOG's own cookies in `%LOCALAPPDATA%\ZerkSense5\webview-gog`; Couch Mode uses its browser data in `%LOCALAPPDATA%\ZerkSense5\webview`.
+- Game files are downloaded from GOG's servers straight into the game's folder in GOG Games on the drive you pick; redistributables, setup files, download progress and fallback installers go to a `.downloads` folder next to it. Unfinished downloads stay there, listed in `%LOCALAPPDATA%\ZerkSense5\gog-installs.json` (game id, name, drive folder, install method and file names), so they can continue later; both are removed once the game is installed or the download is cancelled.
+- Games installed this way are listed in `%LOCALAPPDATA%\ZerkSense5\gog-content.json` (game id, name, folder, exe, build and version), so the library finds them and Uninstall knows which folder to delete.
+- **Sign out** deletes the token and the saved list of GOG games. Installed games stay installed.
+
 ## Seeing and deleting what you shared
 
 In Settings, Community, or My PC in Couch Mode:

@@ -33,7 +33,12 @@ sealed class GameListItem : INotifyPropertyChanged
     public string Key { get; }
     public string Name { get; }
     public string Source { get; }
+    StoreBrand? _store;
+    public StoreBrand Store => _store ??= GameStores.For(Key, Source);
+    public string StoreName => Store.Name;
+    public Geometry? StoreIcon => StoreArt.Icon(Store);
     public int? SteamAppId { get; }
+    public long? GogId { get; init; }
     public string? Exe { get; }
     public DateTime LastPlayed { get; }
     public bool Running { get; }
@@ -53,11 +58,11 @@ sealed class GameListItem : INotifyPropertyChanged
 
     public string FavoriteMenuText => Favorite ? "Remove from favorites" : "Add to favorites";
     public bool Installed { get; }
-    public bool CanInstall => !Installed && SteamAppId != null && _download == null;
+    public bool CanInstall => !Installed && (SteamAppId != null || GogId != null) && _download == null;
     public string ActionText => Installed ? "Play" : "Install";
     public string ActionGlyph => Installed ? "" : "";
     public bool SameAs(GameListItem other) =>
-        Name == other.Name && Source == other.Source && SteamAppId == other.SteamAppId && Exe == other.Exe && LastPlayed == other.LastPlayed && Running == other.Running && Installed == other.Installed;
+        Name == other.Name && Source == other.Source && SteamAppId == other.SteamAppId && Exe == other.Exe && LastPlayed == other.LastPlayed && Running == other.Running && Installed == other.Installed && GogId == other.GogId;
 
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
     public bool HasIcon => _icon != null;
@@ -272,6 +277,7 @@ partial class MainViewModel
             foreach (var (key, p) in _cfg.Games)
             {
                 if (key != running && !installed.Contains(key) && !(p.ExePath is { Length: > 0 } exe && File.Exists(exe))) continue;
+                if (key != running && !installed.Contains(key) && p.Source == "Fullscreen app" && !_cfg.DetectFullscreenApps) continue;
                 items[key] = new GameListItem(key, p.Name, p.Source,
                     key.StartsWith("steam:") && int.TryParse(key[6..], out int id) ? id : null, p.ExePath, p.LastPlayed, key == running);
             }
@@ -295,10 +301,20 @@ partial class MainViewModel
                 lock (_cfg.IgnoredGames) ignored = _cfg.IgnoredGames.Contains(owned.Key);
                 if (!ignored) items[owned.Key] = new GameListItem(owned.Key, owned.Name, "Steam", owned.AppId, null, owned.LastPlayed, false, installed: false);
             }
+        if (_cfg.ShowOwnedGames)
+            foreach (var owned in _games.Gog.Owned)
+            {
+                if (items.ContainsKey(owned.Key) || installed.Contains(owned.Key)) continue;
+                bool ignored;
+                lock (_cfg.IgnoredGames) ignored = _cfg.IgnoredGames.Contains(owned.Key);
+                if (!ignored) items[owned.Key] = new GameListItem(owned.Key, owned.Name, "GOG", null, null, default, false, installed: false) { GogId = owned.Id };
+            }
 
         var favorites = _games.Shelf.Favorites();
         foreach (var i in items.Values) i.Favorite = favorites.Contains(i.Key);
+        UpdateStoreFilters(items.Values);
         var ordered = items.Values
+            .Where(i => _storeFilter == null || i.Store.Kind == _storeFilter)
             .Where(i => _gameFilter.Length == 0 || i.Name.Contains(_gameFilter, StringComparison.OrdinalIgnoreCase))
             .Where(i => _libraryShow switch { 1 => i.Installed, 2 => favorites.Contains(i.Key), _ => true })
             .OrderByDescending(i => i.Running)
@@ -307,7 +323,7 @@ partial class MainViewModel
             .ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
-        var downloads = _games.Steam.State.Downloads.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
+        var downloads = _games.Downloads.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
         var current = GameList.ToDictionary(i => i.Key);
         var list = new List<GameListItem>(ordered.Count);
         foreach (var item in ordered)
@@ -394,6 +410,7 @@ partial class MainViewModel
         _ = LoadMetadataAsync(item);
         _ = LoadInjectAsync(item);
         _ = LoadConfigAsync(item);
+        LoadEstimate(item);
         await LoadCoverAsync();
     }
 
@@ -524,6 +541,29 @@ partial class MainViewModel
     public bool FilterEmpty => _gameFilter.Length == 0;
 
     int _libraryShow;
+    StoreKind? _storeFilter;
+
+    public IReadOnlyList<StoreFilter> StoreFilters { get; private set; } = [];
+    public bool HasStoreFilters => StoreFilters.Count > 2;
+
+    void UpdateStoreFilters(IEnumerable<GameListItem> all)
+    {
+        var groups = all.GroupBy(i => i.Store.Kind).Select(g => (Kind: g.Key, Count: g.Count(), Brand: g.First().Store)).OrderByDescending(g => g.Count).ToList();
+        if (_storeFilter is { } kind && groups.All(g => g.Kind != kind)) _storeFilter = null;
+        var list = new List<StoreFilter> { new(null, "All stores", null, $"{groups.Sum(g => g.Count)} games", _storeFilter == null) };
+        foreach (var (k, count, brand) in groups)
+            list.Add(new(k, StoreFilter.Label(k, brand), StoreArt.Icon(brand), $"{count} game{(count == 1 ? "" : "s")}", _storeFilter == k));
+        StoreFilters = list;
+        Notify(nameof(StoreFilters));
+        Notify(nameof(HasStoreFilters));
+    }
+
+    public ICommand FilterStore => new Relay(p =>
+    {
+        if (p is not StoreFilter filter || filter.Kind == _storeFilter) return;
+        _storeFilter = filter.Kind;
+        RebuildGameList();
+    });
 
     public int LibraryShow
     {
@@ -778,6 +818,6 @@ partial class MainViewModel
     public bool DetectFullscreenApps
     {
         get => _cfg.DetectFullscreenApps;
-        set { _cfg.DetectFullscreenApps = value; Saved(); }
+        set { _cfg.DetectFullscreenApps = value; Saved(); RebuildGameList(); }
     }
 }

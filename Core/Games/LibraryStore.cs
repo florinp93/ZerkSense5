@@ -87,15 +87,30 @@ sealed class LibraryStore
         return list;
     }
 
-    public void ReplaceOwned(List<OwnedGame> games) => Run(db =>
+    public void ReplaceOwned(List<OwnedGame> games) => Replace("steam", games.Select(g =>
+        (g.AppId.ToString(), g.Name, (long)Math.Round(g.Hours * 60), g.LastPlayed == default ? 0 : new DateTimeOffset(g.LastPlayed).ToUnixTimeSeconds())));
+
+    public List<GogGame> GogOwned()
+    {
+        var list = new List<GogGame>();
+        Read("SELECT id, name FROM owned_games WHERE store = 'gog' ORDER BY name;", r =>
+        {
+            if (long.TryParse(r.GetString(0), out long id)) list.Add(new GogGame(id, r.GetString(1)));
+        });
+        return list;
+    }
+
+    public void ReplaceGogOwned(List<GogGame> games) => Replace("gog", games.Select(g => (g.Id.ToString(), g.Name, 0L, 0L)));
+
+    void Replace(string store, IEnumerable<(string Id, string Name, long Minutes, long LastPlayed)> games) => Run(db =>
     {
         using var tx = db.BeginTransaction();
-        using (var clear = LocalStore.Command(db, "DELETE FROM owned_games WHERE store = 'steam';"))
+        using (var clear = LocalStore.Command(db, "DELETE FROM owned_games WHERE store = $s;", ("$s", store)))
         {
             clear.Transaction = tx;
             clear.ExecuteNonQuery();
         }
-        using var insert = LocalStore.Command(db, "INSERT OR REPLACE INTO owned_games(store, id, name, minutes, last_played) VALUES ('steam', $i, $n, $m, $l);");
+        using var insert = LocalStore.Command(db, "INSERT OR REPLACE INTO owned_games(store, id, name, minutes, last_played) VALUES ($s, $i, $n, $m, $l);", ("$s", store));
         insert.Transaction = tx;
         var id = insert.Parameters.Add("$i", SqliteType.Text);
         var name = insert.Parameters.Add("$n", SqliteType.Text);
@@ -103,10 +118,10 @@ sealed class LibraryStore
         var last = insert.Parameters.Add("$l", SqliteType.Integer);
         foreach (var g in games)
         {
-            id.Value = g.AppId.ToString();
+            id.Value = g.Id;
             name.Value = g.Name;
-            minutes.Value = (long)Math.Round(g.Hours * 60);
-            last.Value = g.LastPlayed == default ? 0 : new DateTimeOffset(g.LastPlayed).ToUnixTimeSeconds();
+            minutes.Value = g.Minutes;
+            last.Value = g.LastPlayed;
             insert.ExecuteNonQuery();
         }
         tx.Commit();

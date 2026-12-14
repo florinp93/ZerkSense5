@@ -90,6 +90,7 @@ sealed class App : Application
         var vm = new MainViewModel(_service, _games, () => ShowOverlay(_games.Current), perf);
         _vm = vm;
         vm.SetupRequested += ShowSetup;
+        vm.OnboardingRequested += ShowOnboarding;
         vm.GameStarting += key =>
         {
             _launched = key;
@@ -144,6 +145,11 @@ sealed class App : Application
             _games.StartDemo(Demo.Running);
             _games.Steam.StartDemo(Demo.Owned, Demo.Downloads);
             if (_snapshots != null) _ = SnapshotsAsync(vm, _snapshots);
+        }
+        else if (!_service.Config.Onboarded && !_couch && !_startHidden)
+        {
+            _setupOpen = true;
+            _ = Dispatcher.BeginInvoke(ShowOnboarding, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
         else if (!_service.Config.SkipSetupPrompt && SetupWindow.AnyMissing(_service.Config))
         {
@@ -238,6 +244,11 @@ sealed class App : Application
         vm.CloseFeature.Execute(null);
         await Shot("games-grid", () => { vm.PageIndex = 1; vm.GamesView = 0; });
         await Shot("games-list", () => vm.GamesView = 1);
+        foreach (var (name, set, settle) in vm.StoreShots())
+        {
+            if (name.Length == 0) set();
+            else await Shot(name, set, settleMs: settle);
+        }
         await Shot("games-wide", () => { vm.GamesView = 0; vm.LibraryArt = 1; }, settleMs: 6000);
         vm.LibraryArt = 0;
         await Shot("game-page", () => { vm.GamesView = 0; vm.OpenGame.Execute(vm.GameList.Skip(1).FirstOrDefault()); });
@@ -360,6 +371,16 @@ sealed class App : Application
         ShowWindow();
         _setupOpen = true;
         new SetupWindow(_service.Config) { Owner = _window }.ShowDialog();
+        _setupOpen = false;
+        AskCommunity();
+    }
+
+    void ShowOnboarding()
+    {
+        if (_vm == null) return;
+        ShowWindow();
+        _setupOpen = true;
+        new OnboardingWindow(_service.Config, _vm) { Owner = _window }.ShowDialog();
         _setupOpen = false;
         AskCommunity();
     }

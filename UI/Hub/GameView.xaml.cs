@@ -34,7 +34,7 @@ sealed partial class GameView : HubScreenView
         _tabPanels.Clear();
         var game = Vm.Details;
         var list = new List<(string Name, int Panel)> { ("Overview", 0) };
-        if (HubFeatures.Store && game?.HasOffers == true) list.Add(("Store", 7));
+        if (HubFeatures.Store && game?.HasPrice == true) list.Add(("Store", 7));
         list.AddRange([("Performance", 1), ("Graphics settings", 2), ("Controller", 3), ("Information", 4), ("Media", 5)]);
         if (game?.Installed != false) list.Add((game?.IsEmulated == true ? "Emulation" : "Launch options", 6));
         foreach (var (name, panel) in list)
@@ -187,9 +187,9 @@ sealed partial class GameView : HubScreenView
 
     void OnStore(object sender, RoutedEventArgs e) => ShowStore();
 
-    void OnBuy(object sender, RoutedEventArgs e)
+    void OnGgDeals(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: HubOffer offer }) Host?.ShowToast($"Preview: opens {offer.Store} through GG.deals at {offer.PriceText}");
+        if (Vm.Details is { } game) Vm.OpenPrices(game);
     }
 
     void OnMore(object sender, RoutedEventArgs e)
@@ -197,7 +197,12 @@ sealed partial class GameView : HubScreenView
         if (Vm.Details is { } g) Host?.ShowGameMenu(g);
     }
 
-    void OnManageDownload(object sender, RoutedEventArgs e) => ZerkSense5.Games.SteamUi.OpenDownloads();
+    void OnManageDownload(object sender, RoutedEventArgs e)
+    {
+        if (Vm.Details is not { Download: { } download } game) return;
+        if (download.FromGog) Vm.Desktop.CancelGogInstall(game.Key);
+        else ZerkSense5.Games.SteamUi.OpenDownloads();
+    }
 
     void OnInject(object sender, RoutedEventArgs e)
     {

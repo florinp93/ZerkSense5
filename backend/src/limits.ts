@@ -7,6 +7,7 @@ export const LIMITS = {
   sessionsPerIp: 50,
   sessionsPerToken: 20,
   releasesPerIp: 200,
+  priceFetchesPerIp: 600,
 };
 
 export async function ipKey(env: Env, request: Request): Promise<string> {

@@ -5,7 +5,7 @@ namespace ZerkSense5.UI.Hub;
 
 sealed partial class SettingsView : HubScreenView
 {
-    static readonly string[] Names = ["Fullscreen", "General", "Game library", "Steam account", "Overlay", "Performance overlay", "Connection and drivers", "Mods", "Updates", "Activity log"];
+    static readonly string[] Names = ["Fullscreen", "General", "Game library", "Accounts", "Overlay", "Performance overlay", "Connection and drivers", "Mods", "Updates", "Activity log"];
     readonly List<Button> _sections = new();
     readonly FrameworkElement[] _panels;
 

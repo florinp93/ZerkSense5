@@ -116,14 +116,16 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Ring" CornerRadius="10" Margin="-5" BorderThickness="3" BorderBrush="{StaticResource HText}" Opacity="0" />
+                        <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="hub:HubFocus.IsCurrent" Value="True">
-                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HText}" />
-                            <Setter TargetName="Content" Property="TextElement.Foreground" Value="{StaticResource HBg}" />
+                            <Setter TargetName="Ring" Property="Opacity" Value="1" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -157,20 +159,22 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="24" Padding="{TemplateBinding Padding}"
-                            BorderBrush="{StaticResource HGlassStrong}" BorderThickness="1.5">
-                        <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Ring" CornerRadius="28" Margin="-5" BorderThickness="3" BorderBrush="{StaticResource HText}" Opacity="0" />
+                        <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="24" Padding="{TemplateBinding Padding}"
+                                BorderBrush="{StaticResource HGlassStrong}" BorderThickness="1.5">
+                            <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Tag" Value="On">
                             <Setter TargetName="Body" Property="Background" Value="{StaticResource HGlassStrong}" />
                             <Setter TargetName="Body" Property="BorderBrush" Value="Transparent" />
                         </Trigger>
                         <Trigger Property="hub:HubFocus.IsCurrent" Value="True">
-                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HText}" />
-                            <Setter TargetName="Body" Property="BorderBrush" Value="{StaticResource HText}" />
-                            <Setter TargetName="Content" Property="TextElement.Foreground" Value="{StaticResource HBg}" />
+                            <Setter TargetName="Ring" Property="Opacity" Value="1" />
+                            <Setter TargetName="Body" Property="Background" Value="{StaticResource HGlassStrong}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

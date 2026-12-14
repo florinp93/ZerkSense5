@@ -1,0 +1,41 @@
+<hub:HubScreenView x:Class="ZerkSense5.UI.Hub.BrowserView" x:ClassModifier="internal"
+                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                   xmlns:hub="clr-namespace:ZerkSense5.UI.Hub"
+                   xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf">
+    <Grid Margin="64,24,64,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="BackButton" Style="{StaticResource HIconButton}" Content="&#xE72B;" Click="OnBack" ToolTip="Back" />
+                <Button x:Name="ForwardButton" Style="{StaticResource HIconButton}" Content="&#xE72A;" Margin="10,0,0,0" Click="OnForward" ToolTip="Forward" />
+                <Button x:Name="ReloadButton" Style="{StaticResource HIconButton}" Content="&#xE72C;" Margin="10,0,0,0" Click="OnReload" ToolTip="Reload" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="24,0,24,0" VerticalAlignment="Center">
+                <TextBlock x:Name="PageTitle" Style="{StaticResource HBody}" FontSize="21" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="PageHost" Style="{StaticResource HCaption}" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button x:Name="ExternalButton" Grid.Column="2" Style="{StaticResource HButton}" Click="OnExternal">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource HIcons}" FontSize="20" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <TextBlock Text="Open in browser" />
+                </StackPanel>
+            </Button>
+        </Grid>
+        <Border Grid.Row="1" CornerRadius="8" ClipToBounds="True" Background="{StaticResource HElevated}">
+            <Grid>
+                <Image x:Name="Still" Stretch="Fill" Visibility="Collapsed" />
+                <wv2:WebView2 x:Name="Web" />
+                <TextBlock x:Name="Status" Style="{StaticResource HBodyDim}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="640" TextAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+</hub:HubScreenView>

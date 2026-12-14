@@ -4,12 +4,15 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ZerkSense5.Community;
+using ZerkSense5.Discovery;
 using ZerkSense5.Games;
+using ZerkSense5.Hardware;
 using ZerkSense5.Hub;
+using ZerkSense5.Pricing;
 
 namespace ZerkSense5.UI.Hub;
 
-sealed class HubLive
+sealed partial class HubLive
 {
     readonly HubClient _client;
     readonly Config _cfg;
@@ -39,7 +42,18 @@ sealed class HubLive
             if (!string.Equals(_running, g.Key, StringComparison.OrdinalIgnoreCase)) _window.ShowSplash(g);
         };
         _vm.CloseGame = () => client.Send(HubPipe.CloseGame);
-        _games.Steam.Changed += () => Application.Current.Dispatcher.BeginInvoke(() => _vm.SetDownloads(_games.Steam.State.Downloads));
+        StartStore(dataDir);
+        _games.Steam.Changed += () => Application.Current.Dispatcher.BeginInvoke(() => _vm.SetDownloads(_games.Downloads));
+        _games.Gog.Changed += () => Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            _vm.SetDownloads(_games.Downloads);
+            if (_games.Gog.State.Message is { Length: > 0 } message && _gogMessage != null && message != _gogMessage) _vm.Say(message);
+            _gogMessage = _games.Gog.State.Message;
+            bool installer = _games.Gog.State.InstallerOpen;
+            PadPointer.Remote = installer ? (op, a, b) => client.Send(HubPipe.Pointer, new System.Text.Json.Nodes.JsonArray(op, a, b)) : null;
+            _window.SetInstallerOpen(installer);
+        });
+        _games.Gog.Remote = command => client.Send(HubPipe.GogCommand, HubPipe.ToNode(command));
         _games.Steam.Remote = command => client.Send(HubPipe.SteamCommand, HubPipe.ToNode(command));
         _vm.OpenCouch = _window.BringToFront;
         _menu = new InGameMenu(_vm, menu => client.Send(HubPipe.OverlayMenu, menu == null ? null : HubPipe.ToNode(menu)));
@@ -78,12 +92,26 @@ sealed class HubLive
             return _desktop.Predictions.For(g.SteamAppId, pcgw, CommunityShare.PortId(LibraryFor(g), pcgw));
         };
         _desktop.Predictions.Changed += () => Application.Current.Dispatcher.BeginInvoke(_vm.ApplyPredictions);
+        _desktop.Predictions.Hardware().ContinueWith(t => Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            HardwareReady(t.Result);
+            _vm.ApplyPredictions();
+            _vm.LoadDetailsEstimate();
+        }), TaskContinuationOptions.OnlyOnRanToCompletion);
         Rebuild();
         LoadSessions();
         _ = _desktop.Predictions.RefreshAsync();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+
+    partial void StartStore(string dataDir);
+
+    partial void HardwareReady(HardwareProfile pc);
+
+    partial void LibraryRebuilt();
+
+    partial void DesktopStoreShots(List<(string Name, Action Set, int Settle)> shots);
 
     readonly InGameMenu _menu;
     bool _inGameReady;
@@ -124,6 +152,7 @@ sealed class HubLive
     }
 
     bool _rebuilding;
+    string? _gogMessage;
     string? _launched;
     string? _running;
 
@@ -133,6 +162,7 @@ sealed class HubLive
         var cfg = Config.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
         var live = new HubLive(new HubClient(), cfg, GameLibrary.Scan(cfg.CustomGames, cfg.GameFolders, cfg.Emulators, cfg.RomFolders), windowed: true);
         live._games.Steam.MirrorOwned(live._games.Shelf.OwnedGames());
+        live._games.Gog.MirrorOwned(live._games.Shelf.GogOwned());
         app.MainWindow = live._window;
         live._window.Show();
         await live._window.LiveShotsAsync(dir, live.LoadSessions);
@@ -157,6 +187,9 @@ sealed class HubLive
         await Shot("desktop-controller", () => live._desktop.PageIndex = 0, 2500);
         await Shot("desktop-settings-library", () => { live._desktop.PageIndex = 2; live._desktop.SettingsSection = 1; }, 3000);
         await Shot("desktop-settings", () => { live._desktop.PageIndex = 2; live._desktop.SettingsSection = 7; }, 3000);
+        var storeShots = new List<(string Name, Action Set, int Settle)>();
+        live.DesktopStoreShots(storeShots);
+        foreach (var (name, set, settle) in storeShots) await Shot(name, set, settle);
         app.Shutdown();
     }
 
@@ -166,8 +199,9 @@ sealed class HubLive
         var first = new TaskCompletionSource<(Config, List<LibraryGame>)>(TaskCreationOptions.RunContinuationsAsynchronously);
         Config? cfg = null;
         List<LibraryGame>? library = null;
-        JsonNode? status = null, steam = null;
+        JsonNode? status = null, steam = null, gog = null;
         List<OwnedGame>? owned = null;
+        List<GogGame>? gogOwned = null;
         HubLive? live = null;
         client.Received += (type, data) => app.Dispatcher.BeginInvoke(() =>
         {
@@ -182,8 +216,10 @@ sealed class HubLive
             {
                 library = l.Games;
                 owned = l.Owned;
+                gogOwned = l.Gog;
             }
             if (type == HubPipe.Steam) steam = data;
+            if (type == HubPipe.Gog) gog = data;
             if (cfg != null && library != null) first.TrySetResult((cfg, library));
         });
         client.Disconnected += () => app.Dispatcher.BeginInvoke(() =>
@@ -210,6 +246,8 @@ sealed class HubLive
         if (status != null) live.Handle(HubPipe.Status, status);
         if (steam != null) live.Handle(HubPipe.Steam, steam);
         if (owned != null) live._games.Steam.MirrorOwned(owned);
+        if (gog != null) live.Handle(HubPipe.Gog, gog);
+        if (gogOwned != null) live._games.Gog.MirrorOwned(gogOwned);
         app.MainWindow = live._window;
         live._window.Closed += (_, _) => client.Dispose();
         live._window.ContentRendered += (_, _) =>
@@ -281,10 +319,14 @@ sealed class HubLive
                 break;
             case HubPipe.Library when HubPipe.From<HubLibrary>(data) is { } l:
                 if (l.Owned != null) _games.Steam.MirrorOwned(l.Owned);
+                if (l.Gog != null) _games.Gog.MirrorOwned(l.Gog);
                 _games.UseLibrary(l.Games);
                 break;
             case HubPipe.Steam when HubPipe.From<SteamState>(data) is { } steam:
                 _games.Steam.Mirror(steam);
+                break;
+            case HubPipe.Gog when HubPipe.From<GogState>(data) is { } gogState:
+                _games.Gog.Mirror(gogState);
                 break;
             case HubPipe.Settings when ConfigSync.Read(data) is { } incoming:
                 ConfigSync.Populate(_cfg, incoming);
@@ -347,6 +389,7 @@ sealed class HubLive
         _rebuilding = false;
         var shelf = _games.Shelf;
         _vm.SetLibrary(_desktop.GameList.Select(Game).ToList(), shelf.Favorites(), _games.Playtimes(), shelf.Collections());
+        LibraryRebuilt();
     }
 
     HubGame Game(GameListItem item)
@@ -362,10 +405,11 @@ sealed class HubLive
             Key = item.Key,
             Title = item.Name,
             SteamAppId = steam,
+            GogId = item.GogId,
             Installed = item.Installed,
             Owned = !item.Installed,
             Download = item.Download,
-            Store = library?.Rom != null ? "Emulated" : library?.Source ?? (item.Installed ? "Added manually" : "Steam"),
+            Store = library?.Rom != null ? "Emulated" : library?.Source ?? (item.Installed ? "Added manually" : item.GogId != null ? "GOG" : "Steam"),
             Platform = library?.Rom != null ? library.Source : "PC",
             Emulator = library?.Rom?.Emulator,
             RomFile = library?.Rom?.File,

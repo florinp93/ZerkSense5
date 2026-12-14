@@ -9,6 +9,10 @@ namespace ZerkSense5.UI;
 
 partial class MainViewModel
 {
+    Discovery.SteamStore? _steamStore;
+
+    Discovery.SteamStore StoreClient() => _steamStore ??= new Discovery.SteamStore(_games.Identity?.Store);
+
     string _qrFor = "";
     ImageSource? _steamQr;
     bool _steamHooked;
@@ -32,7 +36,13 @@ partial class MainViewModel
         if (_steamHooked) return;
         _steamHooked = true;
         _games.Steam.Changed += () => Application.Current?.Dispatcher.BeginInvoke(SteamChanged);
+        _games.Gog.Changed += () => Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            SteamChanged();
+            GogChanged();
+        });
         SteamChanged();
+        GogChanged();
     }
 
     SteamState Steam => _games.Steam.State;
@@ -40,12 +50,13 @@ partial class MainViewModel
     void SteamChanged()
     {
         var state = Steam;
-        var byKey = state.Downloads.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
+        var all = _games.Downloads;
+        var byKey = all.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
         foreach (var item in GameList) item.Download = byKey.GetValueOrDefault(item.Key);
-        if (Downloads.Count != state.Downloads.Count || Downloads.Where((d, i) => d != state.Downloads[i]).Any())
+        if (Downloads.Count != all.Count || Downloads.Where((d, i) => d != all[i]).Any())
         {
             Downloads.Clear();
-            foreach (var d in state.Downloads) Downloads.Add(d);
+            foreach (var d in all) Downloads.Add(d);
         }
         if (state.QrUrl != _qrFor)
         {
@@ -56,7 +67,7 @@ partial class MainViewModel
                  {
                      nameof(SteamSignedIn), nameof(SteamSigningIn), nameof(SteamCanSignIn), nameof(SteamWaiting), nameof(SteamApproving), nameof(SteamStatusText),
                      nameof(SteamDetail), nameof(SteamMessage), nameof(HasSteamMessage), nameof(SteamQr), nameof(HasSteamQr), nameof(SteamBusy), nameof(SteamIdle), nameof(SteamSignInText),
-                     nameof(HasDownloads), nameof(DownloadsSummary), nameof(DownloadsShort),
+                     nameof(HasDownloads), nameof(DownloadsSummary), nameof(DownloadsShort), nameof(HasSteamDownloads),
                  })
             Notify(p);
         NotifyLaunch();
@@ -105,13 +116,15 @@ partial class MainViewModel
     public ImageSource? SteamQr => _steamQr;
     public bool HasSteamQr => _steamQr != null;
 
-    public bool HasDownloads => Steam.Downloads.Count > 0;
+    public bool HasDownloads => Downloads.Count > 0;
+
+    public bool HasSteamDownloads => Steam.Downloads.Count > 0;
 
     public string DownloadsShort
     {
         get
         {
-            var list = Steam.Downloads;
+            var list = Downloads;
             var active = list.Where(d => d.Stage == DownloadStage.Downloading).ToList();
             double speed = active.Sum(d => d.BytesPerSecond);
             if (active.Count == 1 && list.Count == 1) return speed > 0 ? $"{active[0].Percent}% · {StoreDownload.Bytes(speed)}/s" : $"{active[0].Percent}%";
@@ -123,7 +136,7 @@ partial class MainViewModel
     {
         get
         {
-            var list = Steam.Downloads;
+            var list = Downloads;
             if (list.Count == 0) return "";
             double speed = list.Sum(d => d.BytesPerSecond);
             string count = list.Count == 1 ? "1 download" : $"{list.Count} downloads";
@@ -137,7 +150,20 @@ partial class MainViewModel
 
     void InstallGame(GameListItem? item)
     {
-        if (item?.SteamAppId is not int appId || item.Installed || item.IsDownloading) return;
+        if (item == null || item.Installed || item.IsDownloading) return;
+        if (item.GogId != null)
+        {
+            var drives = GogDrives.Choice();
+            if (drives.Drives.Count == 0)
+            {
+                LaunchError = "No drive to install to was found.";
+                return;
+            }
+            LaunchError = "";
+            InstallDriveRequested?.Invoke(item, drives);
+            return;
+        }
+        if (item.SteamAppId is not int appId) return;
         var choice = InstallChoice.For(appId);
         if (choice.Drives.Count == 0)
         {
@@ -150,7 +176,15 @@ partial class MainViewModel
 
     public void InstallTo(GameListItem item, SteamDrive drive)
     {
-        if (item.SteamAppId is int appId) LaunchError = InstallSteam(appId, item.Name, drive) ?? "";
+        if (item.GogId is long gogId) LaunchError = InstallGog(gogId, item.Name, drive) ?? "";
+        else if (item.SteamAppId is int appId) LaunchError = InstallSteam(appId, item.Name, drive) ?? "";
+    }
+
+    public async Task<string> InstallSizeTextAsync(long? gogId, int? steamAppId)
+    {
+        if (gogId is long gog) return InstallSize.Text(await InstallSize.GogAsync(gog), true);
+        if (steamAppId is int appId) return InstallSize.Text(await Task.Run(() => InstallSize.SteamAsync(StoreClient(), appId)), false);
+        return "";
     }
 
     public string? InstallSteam(int appId, string name, SteamDrive drive)

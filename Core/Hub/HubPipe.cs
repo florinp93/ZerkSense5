@@ -22,11 +22,11 @@ sealed record HubStatus(
     GameInfo? Game,
     bool InGameOverlay = false);
 
-sealed record HubLibrary(List<LibraryGame> Games, List<OwnedGame>? Owned = null);
+sealed record HubLibrary(List<LibraryGame> Games, List<OwnedGame>? Owned = null, List<GogGame>? Gog = null);
 
 static class HubPipe
 {
-    public const string Sessions = "sessions", Status = "status", Library = "library", Settings = "config", Focus = "focus", PerfToggle = "perf.toggle", ShowDesktop = "desktop.show", Ready = "hub.ready", Overlay = "overlay", CloseGame = "game.close", OverlayMenu = "overlay.menu", Steam = "steam", SteamCommand = "steam.command";
+    public const string Sessions = "sessions", Status = "status", Library = "library", Settings = "config", Focus = "focus", PerfToggle = "perf.toggle", ShowDesktop = "desktop.show", Ready = "hub.ready", Overlay = "overlay", CloseGame = "game.close", OverlayMenu = "overlay.menu", Steam = "steam", SteamCommand = "steam.command", Gog = "gog", GogCommand = "gog.command", Pointer = "pointer";
     const int MaxMessage = 16 * 1024 * 1024;
 
     public static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };

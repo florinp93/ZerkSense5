@@ -128,7 +128,9 @@ static class Authenticode
         public nint pSignatureSettings;
     }
 
-    public static bool IsValid(string path)
+    public static bool IsValid(string path) => Verify(path) == 0;
+
+    public static int Verify(string path)
     {
         var fileInfo = new WINTRUST_FILE_INFO { cbStruct = Marshal.SizeOf<WINTRUST_FILE_INFO>(), pcwszFilePath = path };
         nint pFile = Marshal.AllocHGlobal(Marshal.SizeOf<WINTRUST_FILE_INFO>());
@@ -146,7 +148,7 @@ static class Authenticode
             int result = WinVerifyTrust(-1, ref GenericVerifyV2, ref data);
             data.dwStateAction = 2;
             WinVerifyTrust(-1, ref GenericVerifyV2, ref data);
-            return result == 0;
+            return result;
         }
         finally
         {

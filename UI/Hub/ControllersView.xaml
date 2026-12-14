@@ -348,7 +348,8 @@
                     <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top" Visibility="{Binding ShowHapticsTuning, Converter={StaticResource Show}}">
                         <StackPanel>
                             <TextBlock Text="Tune audio haptics" Style="{StaticResource CardTitle}" />
-                            <hub:HubSlider Label="Intensity" Minimum="0" Maximum="300" Step="5" Value="{Binding AudioHapticsIntensity}" ValueText="{Binding AudioHapticsIntensityText}" />
+                            <hub:HubToggle Label="Hits only" Hint="Feel impacts and explosions, not music or steady sound" IsOn="{Binding AudioHapticsHitsOnly}" />
+                            <hub:HubSlider Label="Intensity" Minimum="0" Maximum="200" Step="5" Value="{Binding AudioHapticsIntensity}" ValueText="{Binding AudioHapticsIntensityText}" />
                             <hub:HubSlider Label="Bass cut-off" Minimum="30" Maximum="250" Step="5" Value="{Binding AudioHapticsCutoff}" ValueText="{Binding AudioHapticsCutoffText}" />
                             <hub:HubSlider Label="Noise gate" Minimum="0" Maximum="30" Step="1" Value="{Binding AudioHapticsGate}" ValueText="{Binding AudioHapticsGateText}" />
                             <hub:HubSlider Label="Smoothness" Minimum="20" Maximum="400" Step="10" Value="{Binding AudioHapticsSmoothness}" ValueText="{Binding AudioHapticsSmoothnessText}" />

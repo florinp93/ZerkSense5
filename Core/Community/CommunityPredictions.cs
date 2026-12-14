@@ -44,6 +44,8 @@ sealed class CommunityPredictions
 
     public string Resolution => Target.Label;
 
+    public Task<HardwareProfile> Hardware() => _hardware ??= Task.Run(HardwareProbe.Profile);
+
     public async Task RefreshAsync(bool force = false)
     {
         if (!_cfg.CommunityPredictions)
@@ -60,7 +62,7 @@ sealed class CommunityPredictions
         await _gate.WaitAsync();
         try
         {
-            var hw = await (_hardware ??= Task.Run(HardwareProbe.Profile));
+            var hw = await Hardware();
             var target = Target;
             string key = $"{hw.Gpu}|{hw.Cpu}|{hw.Laptop}|{target.Width}x{target.Height}";
             if (!force && key == _key && DateTime.UtcNow - _fetched < TimeSpan.FromHours(1)) return;

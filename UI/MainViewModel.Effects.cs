@@ -109,6 +109,25 @@ partial class MainViewModel
     }
     public string AudioHapticsSmoothnessText => $"{(int)AudioHapticsSmoothness} ms";
 
+    public bool AudioHapticsHitsOnly
+    {
+        get => TuningProfile?.AudioHapticsHitsOnly ?? _cfg.AudioHapticsHitsOnly;
+        set
+        {
+            if (TuningProfile is { } p)
+            {
+                p.AudioHapticsHitsOnly = value;
+                ProfileChanged();
+            }
+            else
+            {
+                _cfg.AudioHapticsHitsOnly = value;
+                Saved();
+            }
+            Notify();
+        }
+    }
+
     public double AudioLevel => _service.AudioHaptics.Enabled ? Math.Min(1, _service.AudioHaptics.Level) * 240 : 0;
 
     public string AudioHapticsStatus =>
@@ -169,6 +188,7 @@ partial class MainViewModel
         nameof(OwnHapticsTuning), nameof(ShowHapticsTuning), nameof(RumbleStyle), nameof(RumbleStrength), nameof(RumbleStrengthText),
         nameof(AudioHapticsIntensity), nameof(AudioHapticsIntensityText), nameof(AudioHapticsCutoff), nameof(AudioHapticsCutoffText),
         nameof(AudioHapticsGate), nameof(AudioHapticsGateText), nameof(AudioHapticsSmoothness), nameof(AudioHapticsSmoothnessText),
+        nameof(AudioHapticsHitsOnly),
     ];
 
     public int ProfileAudioHaptics

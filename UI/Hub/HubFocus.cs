@@ -181,7 +181,8 @@ sealed class FocusEngine
 
         var fromRect = Bounds(from);
         string? fromGroup = GroupOf(from);
-        var candidates = Targets(ScopeOf(from, scope)).Where(t => t != from).ToList();
+        var fromRail = RailOf(from);
+        var candidates = Targets(ScopeOf(from, scope)).Where(t => t != from && !Hidden(t, fromRail)).ToList();
         bool sideways = nav is Nav.Left or Nav.Right;
         var best = fromGroup == null ? null : Best(candidates.Where(t => GroupOf(t) == fromGroup).ToList(), fromRect, nav, alignedOnly: true);
         best ??= Best(candidates, fromRect, nav, alignedOnly: sideways);
@@ -190,9 +191,16 @@ sealed class FocusEngine
         if (best == null) return false;
 
         string? toGroup = GroupOf(best);
-        if (!sideways && toGroup != null && toGroup != fromGroup && _groupMemory.TryGetValue(toGroup, out var memory) && memory.Element.TryGetTarget(out var remembered)
+        var toRail = RailOf(best);
+        if (!sideways && toRail != null && RailOf(from) == null)
+        {
+            double edge = Bounds(toRail).Left - 1;
+            best = candidates.Where(t => GroupOf(t) == toGroup && Bounds(t).Left >= edge).OrderBy(t => Bounds(t).Left).FirstOrDefault() ?? best;
+        }
+        else if (!sideways && toGroup != null && toGroup != fromGroup && _groupMemory.TryGetValue(toGroup, out var memory) && memory.Element.TryGetTarget(out var remembered)
             && (memory.Data == null || memory.Data.TryGetTarget(out var data) && ReferenceEquals(data, remembered.DataContext))
-            && remembered != from && IsUsable(remembered) && candidates.Contains(remembered))
+            && remembered != from && IsUsable(remembered) && candidates.Contains(remembered)
+            && (toRail == null || Overlap(fromRect.Left, fromRect.Right, Bounds(remembered).Left, Bounds(remembered).Right) == 0))
             best = remembered;
         Set(best);
         return true;
@@ -229,22 +237,22 @@ sealed class FocusEngine
             switch (nav)
             {
                 case Nav.Up:
-                    if (r.Bottom > from.Top + 4 && Center(r).Y >= c.Y - 1) continue;
+                    if (r.Bottom > from.Top + 4 && Center(r).Y >= c.Y - 1 || Center(r).Y >= from.Top) continue;
                     primary = Math.Max(0, from.Top - r.Bottom);
                     orthogonal = Overlap(from.Left, from.Right, r.Left, r.Right);
                     break;
                 case Nav.Down:
-                    if (r.Top < from.Bottom - 4 && Center(r).Y <= c.Y + 1) continue;
+                    if (r.Top < from.Bottom - 4 && Center(r).Y <= c.Y + 1 || Center(r).Y <= from.Bottom) continue;
                     primary = Math.Max(0, r.Top - from.Bottom);
                     orthogonal = Overlap(from.Left, from.Right, r.Left, r.Right);
                     break;
                 case Nav.Left:
-                    if (r.Right > from.Left + 4 && Center(r).X >= c.X - 1) continue;
+                    if (r.Right > from.Left + 4 && Center(r).X >= c.X - 1 || Center(r).X >= from.Left) continue;
                     primary = Math.Max(0, from.Left - r.Right);
                     orthogonal = Overlap(from.Top, from.Bottom, r.Top, r.Bottom);
                     break;
                 case Nav.Right:
-                    if (r.Left < from.Right - 4 && Center(r).X <= c.X + 1) continue;
+                    if (r.Left < from.Right - 4 && Center(r).X <= c.X + 1 || Center(r).X <= from.Right) continue;
                     primary = Math.Max(0, r.Left - from.Right);
                     orthogonal = Overlap(from.Top, from.Bottom, r.Top, r.Bottom);
                     break;
@@ -298,6 +306,23 @@ sealed class FocusEngine
     {
         for (DependencyObject? d = VisualTreeHelper.GetParent(fe); d != null; d = VisualTreeHelper.GetParent(d))
             if (d is FrameworkElement p && HubFocus.GetGroup(p) is { } g) return g;
+        return null;
+    }
+
+    bool Hidden(FrameworkElement t, ScrollViewer? fromRail)
+    {
+        var rail = RailOf(t);
+        if (rail == null || rail == fromRail) return false;
+        var view = Bounds(rail);
+        var r = Bounds(t);
+        double x = Center(r).X;
+        return x < view.Left + RailInset || x > view.Right;
+    }
+
+    static ScrollViewer? RailOf(FrameworkElement fe)
+    {
+        for (DependencyObject? d = VisualTreeHelper.GetParent(fe); d != null; d = VisualTreeHelper.GetParent(d))
+            if (d is ScrollViewer sv && HubFocus.GetRail(sv)) return sv;
         return null;
     }
 

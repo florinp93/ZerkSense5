@@ -16,6 +16,7 @@ class Statement {
   }
 
   bind(...params: unknown[]): Statement {
+    if (params.length > 100) throw new Error("D1_ERROR: too many SQL variables");
     return new Statement(this.db, this.sql, params.map((p) => (p === undefined ? null : typeof p === "boolean" ? Number(p) : p as Value)));
   }
 

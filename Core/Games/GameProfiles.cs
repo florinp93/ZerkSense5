@@ -35,6 +35,7 @@ sealed class GameProfile
     public int? AudioHapticsCutoff { get; set; }
     public int? AudioHapticsGate { get; set; }
     public int? AudioHapticsSmoothness { get; set; }
+    public bool? AudioHapticsHitsOnly { get; set; }
     public bool? TouchpadMouse { get; set; }
     public bool? InjectOverlay { get; set; }
     public bool? Bindings { get; set; }
@@ -46,7 +47,7 @@ sealed class GameProfile
 
     [JsonIgnore]
     public bool OwnHapticsTuning => RumbleStyle != null || RumbleStrength != null || AudioHapticsIntensity != null
-        || AudioHapticsCutoff != null || AudioHapticsGate != null || AudioHapticsSmoothness != null;
+        || AudioHapticsCutoff != null || AudioHapticsGate != null || AudioHapticsSmoothness != null || AudioHapticsHitsOnly != null;
 
     public void CopyHapticsTuning(Config cfg)
     {
@@ -56,10 +57,14 @@ sealed class GameProfile
         AudioHapticsCutoff = cfg.AudioHapticsCutoff;
         AudioHapticsGate = cfg.AudioHapticsGate;
         AudioHapticsSmoothness = cfg.AudioHapticsSmoothness;
+        AudioHapticsHitsOnly = cfg.AudioHapticsHitsOnly;
     }
 
-    public void ClearHapticsTuning() =>
+    public void ClearHapticsTuning()
+    {
         RumbleStyle = RumbleStrength = AudioHapticsIntensity = AudioHapticsCutoff = AudioHapticsGate = AudioHapticsSmoothness = null;
+        AudioHapticsHitsOnly = null;
+    }
 
     public bool? CustomTriggers { get; set; }
     public TriggerEffect? TriggerL { get; set; }
@@ -145,7 +150,8 @@ sealed class ActiveSettings(Config cfg)
     }
     public int RumbleStyle => Profile?.RumbleStyle ?? cfg.RumbleStyle;
     public int RumbleStrength => Profile?.RumbleStrength ?? cfg.RumbleStrength;
-    public int AudioHapticsIntensity => Profile?.AudioHapticsIntensity ?? cfg.AudioHapticsIntensity;
+    public int AudioHapticsIntensity => Math.Clamp(Profile?.AudioHapticsIntensity ?? cfg.AudioHapticsIntensity, 0, AudioHaptics.MaxIntensity);
+    public bool AudioHapticsHitsOnly => Profile?.AudioHapticsHitsOnly ?? cfg.AudioHapticsHitsOnly;
     public int AudioHapticsCutoff => Profile?.AudioHapticsCutoff ?? cfg.AudioHapticsCutoff;
     public int AudioHapticsGate => Profile?.AudioHapticsGate ?? cfg.AudioHapticsGate;
     public int AudioHapticsSmoothness => Profile?.AudioHapticsSmoothness ?? cfg.AudioHapticsSmoothness;

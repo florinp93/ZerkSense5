@@ -45,7 +45,7 @@
                     <ColumnDefinition />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel x:Name="TopLeft" Orientation="Horizontal" VerticalAlignment="Center">
                     <hub:HubGlyph Action="TabLeft" Margin="0,0,26,0" />
                     <ItemsControl x:Name="NavBar" hub:HubFocus.Group="nav">
                         <ItemsControl.ItemsPanel>
@@ -56,19 +56,19 @@
                     </ItemsControl>
                     <hub:HubGlyph Action="TabRight" Margin="-14,0,0,0" />
                 </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel x:Name="TopRight" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="KofiButton" Style="{StaticResource HChip}" Padding="20,8" Margin="0,0,18,0" Background="#FF5E5B" Foreground="White" ToolTip="Support Zerk Sense 5 on Ko-fi">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xEB52;" FontFamily="{StaticResource HIcons}" FontSize="17" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="Support on Ko-fi" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <TextBlock x:Name="KofiIcon" Text="&#xEB52;" FontFamily="{StaticResource HIcons}" FontSize="17" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock x:Name="KofiLabel" Text="Support on Ko-fi" VerticalAlignment="Center" FontWeight="SemiBold" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="SearchButton" Style="{StaticResource HIconButton}" Content="&#xE721;" Margin="0,0,10,0" Background="Transparent" />
                     <Button x:Name="SettingsButton" Style="{StaticResource HIconButton}" Content="&#xE713;" Margin="0,0,10,0" Background="Transparent" />
                     <Button x:Name="DesktopButton" Style="{StaticResource HChip}" Padding="20,8" Margin="8,0,28,0" ToolTip="Back to the desktop app (F11)">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE73F;" FontFamily="{StaticResource HIcons}" FontSize="17" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="Exit Couch Mode" VerticalAlignment="Center" />
+                            <TextBlock x:Name="DesktopIcon" Text="&#xE73F;" FontFamily="{StaticResource HIcons}" FontSize="17" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock x:Name="DesktopLabel" Text="Exit Couch Mode" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="DownloadsButton" Style="{StaticResource HChip}" Padding="18,8" Margin="0,0,24,0" VerticalAlignment="Center" ToolTip="Downloads"
@@ -98,12 +98,12 @@
                 </Grid.OpacityMask>
                 <hub:HomeView x:Name="HomeScreen" />
                 <hub:LibraryView x:Name="LibraryScreen" Visibility="Collapsed" />
-                <hub:DiscoverView x:Name="DiscoverScreen" Visibility="Collapsed" />
                 <hub:GameView x:Name="GameScreen" Visibility="Collapsed" />
                 <hub:ControllersView x:Name="ControllersScreen" Visibility="Collapsed" />
                 <hub:PerformanceView x:Name="PerformanceScreen" Visibility="Collapsed" />
                 <hub:MyPcView x:Name="MyPcScreen" Visibility="Collapsed" />
                 <hub:SettingsView x:Name="SettingsScreen" Visibility="Collapsed" />
+                <hub:BrowserView x:Name="BrowserScreen" Visibility="Collapsed" />
             </Grid>
 
             <Grid Grid.Row="2" Margin="64,0,64,0">

@@ -90,6 +90,12 @@ sealed class HubSlider : HubRowBase, IHubAdjustable
     readonly Border _fill = new() { Height = 6, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     readonly Ellipse _knob = new() { Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
 
+    public double BarWidth
+    {
+        get => _bar.Width;
+        set => _bar.Width = value;
+    }
+
     public HubSlider()
     {
         _rail.SetResourceReference(Border.BackgroundProperty, "HGlassStrong");

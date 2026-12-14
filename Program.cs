@@ -47,13 +47,14 @@ static class Program
 
         var cfg = Config.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
 
-        if (args.Contains("--probe") || args.Contains("--selftest") || args.Contains("--games") || args.Contains("--capture") || args.Contains("--check-update") || args.Contains("--speaker-test") || args.Contains("--latency") || args.Contains("--perf") || args.Contains("--hub-gate") || args.Contains("--identity") || args.Contains("--art") || args.Contains("--roms") || args.Contains("--configs") || args.Contains("--share-check") || args.Contains("--share-send") || args.Contains("--metadata") || args.Contains("--hardware") || args.Contains("--inject-check") || args.Contains("--inject-test") || args.Contains("--vulkan-test") || args.Contains("--api") || args.Contains("--sessions") || args.Contains("--explorer-run"))
+        if (args.Contains("--probe") || args.Contains("--selftest") || args.Contains("--games") || args.Contains("--capture") || args.Contains("--check-update") || args.Contains("--speaker-test") || args.Contains("--latency") || args.Contains("--perf") || args.Contains("--hub-gate") || args.Contains("--identity") || args.Contains("--art") || args.Contains("--roms") || args.Contains("--configs") || args.Contains("--share-check") || args.Contains("--share-send") || args.Contains("--metadata") || args.Contains("--hardware") || args.Contains("--inject-check") || args.Contains("--inject-test") || args.Contains("--vulkan-test") || args.Contains("--api") || args.Contains("--sessions") || args.Contains("--discover") || args.Contains("--explorer-run"))
         {
             AttachConsole(-1);
             if (args.Contains("--identity")) return Diagnostics.Identity(cfg);
             if (args.Contains("--metadata")) return Diagnostics.Metadata(cfg);
             if (args.Contains("--hardware")) return Diagnostics.Hardware();
             if (args.Contains("--inject-check")) return Diagnostics.InjectCheck(cfg);
+            if (args.Contains("--discover")) return Diagnostics.Discover();
             if (args.Contains("--explorer-run"))
             {
                 var runArgs = args.SkipWhile(a => a != "--explorer-run").Skip(1).ToArray();

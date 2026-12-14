@@ -2,6 +2,7 @@ export interface Env {
   DB: D1Database;
   RATE_SECRET?: string;
   DAILY_SESSION_BUDGET?: string;
+  GGDEALS_KEY?: string;
 }
 
 export const DAY = 86400;
