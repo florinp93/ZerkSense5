@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -13,12 +13,24 @@
     <AssemblyName>ZerkSense5</AssemblyName>
     <RootNamespace>ZerkSense5</RootNamespace>
     <Product>Zerk Sense 5</Product>
-    <Version>0.13.0-beta.1</Version>
+    <Version>0.14.0-beta.1</Version>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
     <DefaultItemExcludes>$(DefaultItemExcludes);backend\**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(ZerkStore)' == 'true'">
+    <DefineConstants>$(DefineConstants);STORE</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(ZerkStore)' != 'true'">
+    <DefaultItemExcludes>$(DefaultItemExcludes);Private\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <Target Name="RequirePrivate" BeforeTargets="BeforeBuild" Condition="'$(ZerkStore)' == 'true' And !Exists('$(MSBuildProjectDirectory)\Private\UI\MainViewModel.Store.cs')">
+    <Error Text="ZerkStore=true needs the private sources in Private\." />
+  </Target>
 
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
@@ -38,6 +50,7 @@
   <ItemGroup>
     <PackageReference Include="Concentus" Version="2.2.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 
 </Project>
