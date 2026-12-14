@@ -25,7 +25,6 @@ npm run check
 
 1. Create the database: `npx wrangler d1 create zerksense5`, and put the `database_id` it prints into `wrangler.jsonc`.
 2. Set the rate-limit secret: `npx wrangler secret put RATE_SECRET` (any long random string).
-   For Store prices also set the GG.deals API key: `npx wrangler secret put GGDEALS_KEY`. Without it `/v1/prices` serves only what is already cached.
 3. `npm run migrate:remote`, then `npm run deploy`.
 
 ## API
