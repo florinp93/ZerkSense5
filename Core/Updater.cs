@@ -104,6 +104,8 @@ static class Updater
 
     public static void Install(string newExe)
     {
+        if (!File.Exists(newExe))
+            throw new InvalidOperationException("The downloaded update is gone, probably removed by Windows Security or another antivirus. It will be downloaded again.");
         string installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
         Process.Start(new ProcessStartInfo(newExe, $"--apply-update \"{installDir}\" {Environment.ProcessId}") { UseShellExecute = true });
     }
@@ -111,8 +113,9 @@ static class Updater
     public static async Task<string> DownloadAsync(UpdateInfo update, IProgress<string> status)
     {
         if (update.AssetUrl == null || update.AssetName == null) throw new InvalidOperationException("This release has no package for this build.");
-        string work = Path.Combine(Path.GetTempPath(), "ZerkSense5", "update", update.Version.ToString());
-        if (Directory.Exists(work)) Directory.Delete(work, true);
+        string root = Path.Combine(Path.GetTempPath(), "ZerkSense5", "update");
+        RemoveOldDownloads(root);
+        string work = Path.Combine(root, $"{update.Version}-{Guid.NewGuid().ToString("N")[..8]}");
         Directory.CreateDirectory(work);
         string zip = Path.Combine(work, update.AssetName);
 
@@ -154,6 +157,22 @@ static class Updater
                         ?? throw new InvalidOperationException("The package doesn't contain ZerkSense5.exe.");
 
         return newExe;
+    }
+
+    static void RemoveOldDownloads(string root)
+    {
+        if (!Directory.Exists(root)) return;
+        foreach (var dir in Directory.EnumerateDirectories(root))
+        {
+            try
+            {
+                Directory.Delete(dir, true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Info($"Left an old update download in place: {e.Message}");
+            }
+        }
     }
 
     static async Task<string?> ExpectedHashAsync(UpdateInfo update)

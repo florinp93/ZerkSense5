@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- When the usbip-win2 driver isn't working, the status line now says so and asks you to reinstall usbip-win2 and restart Windows, instead of waiting for Windows to attach the virtual controller forever.
+- An update that an antivirus removed or locked right after downloading is downloaded again into a new folder, instead of failing on every try until a restart.
+
 ## [0.15.0-beta.1] - 2026-12-20
 
 ### Added

@@ -61,6 +61,7 @@ sealed class BridgeService : IDisposable
         _server.SessionChanged += attached =>
         {
             _virtualAttached = attached;
+            if (attached) UsbipDriverProblem = false;
             if (_bt != null) State = attached ? BridgeState.Attached : BridgeState.Connected;
             Raise();
         };
@@ -96,6 +97,7 @@ sealed class BridgeService : IDisposable
     public ControllerStatus? Controller { get; private set; }
     public byte[]? LastInput { get; private set; }
     public bool UsbipInstalled { get; private set; }
+    public bool UsbipDriverProblem { get; private set; }
     public bool HidHideInstalled { get; private set; }
     public bool ControllerHidden { get; private set; }
     public bool SpeakerStreamOpen => _device?.SpeakerStreamOpen ?? false;
@@ -397,7 +399,7 @@ sealed class BridgeService : IDisposable
                 if (!warnedAttach && usbip != null && State != BridgeState.Attached && Environment.TickCount64 - pluggedIn > AttachWarnMs)
                 {
                     warnedAttach = true;
-                    Log.Warn("Windows hasn't attached the virtual controller yet, so games and the DualSense speaker can't use it. Check that usbip-win2 is installed and that no other controller app is running, then restart Zerk Sense 5.");
+                    if (!UsbipDriverProblem) Log.Warn("Windows hasn't attached the virtual controller yet, so games and the DualSense speaker can't use it. Check that usbip-win2 is installed and that no other controller app is running, then restart Zerk Sense 5.");
                 }
             }
             while (which == WaitHandle.WaitTimeout || which == 2 && _wantedMode == mode);
@@ -451,6 +453,7 @@ sealed class BridgeService : IDisposable
         Triggers.Apply();
         if (usbip != null && usbip.Attach())
             Log.Info($"Virtual {(mode == ControllerMode.DualSense ? "wired DualSense" : ControllerModes.Name(mode))} plugged in");
+        UsbipDriverProblem = usbip?.DriverProblem == true && !_virtualAttached;
         Raise();
     }
 

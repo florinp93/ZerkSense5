@@ -1932,6 +1932,13 @@ static partial class Diagnostics
             bool late = repeats.ShouldSend(Rumble(10)), changed = repeats.ShouldSend(Rumble(20));
             Check(first && soon && !late && changed && repeats.ShouldSend(ahAudio.MicStatusReport()),
                 "Bluetooth: repeated state reports are skipped after 100 ms, changes and other reports always go out");
+            Check(Usbip.IsDriverProblem(-1, "timed out") && Usbip.IsDriverProblem(1, "error: VHCI device not found, driver not loaded?")
+                  && !Usbip.IsDriverProblem(1, "error: import device: device busy"),
+                "usbip: a hanging attach or a missing VHCI driver is reported as a driver problem");
+            bool goneCaught = false;
+            try { Updater.Install(Path.Combine(Path.GetTempPath(), "ZerkSense5", "selftest-missing", "ZerkSense5.exe")); }
+            catch (InvalidOperationException) { goneCaught = true; }
+            Check(goneCaught, "Update: a download removed by an antivirus is reported instead of failing to start");
             ahCfg.AudioHapticsIntensity = 500;
             ahCfg.Now.Profile = new GameProfile { AudioHapticsIntensity = 400 };
             Check(ahCfg.Now.AudioHapticsIntensity == AudioHaptics.MaxIntensity, "Audio haptics intensity is capped at 200%, also from older profiles");

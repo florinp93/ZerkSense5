@@ -162,14 +162,21 @@ sealed class Usbip(string exe, int tcpPort)
 
     string Global => tcpPort == 3240 ? "" : $"--tcp-port {tcpPort} ";
 
+    public bool DriverProblem { get; private set; }
+
     public bool Attach()
     {
         var (code, output) = Proc.Run(exe, $"{Global}attach -r 127.0.0.1 -b {UsbIpServer.BusId}");
         var m = Regex.Match(output, @"port\s+(\d+)", RegexOptions.IgnoreCase);
         if (code == 0 && m.Success) _port = int.Parse(m.Groups[1].Value);
+        DriverProblem = code != 0 && IsDriverProblem(code, output);
         if (code != 0) Log.Error($"usbip attach failed ({code}): {output}");
+        if (DriverProblem) Log.Warn("The usbip-win2 driver isn't responding. Reinstall usbip-win2 and restart Windows.");
         return code == 0;
     }
+
+    public static bool IsDriverProblem(int code, string output) =>
+        code == -1 || output.Contains("vhci", StringComparison.OrdinalIgnoreCase) || output.Contains("driver", StringComparison.OrdinalIgnoreCase);
 
     public void Detach()
     {

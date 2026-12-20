@@ -116,6 +116,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         BridgeState.PortInUse => $"Another program is using port {_cfg.UsbipPort}. Change it in Settings and restart.",
         BridgeState.WaitingForController => "Turn on your DualSense (press PS). Pair it in Windows Bluetooth settings first if you haven't.",
         BridgeState.Connected when !_service.UsbipInstalled => "Install usbip-win2 so games see a wired DualSense with haptics and audio.",
+        BridgeState.Connected when _service.UsbipDriverProblem => "The usbip-win2 driver isn't responding, so games can't see the virtual controller. Reinstall usbip-win2 and restart Windows.",
         BridgeState.Connected => "Waiting for Windows to attach the virtual controller.",
         BridgeState.Attached => _service.ActiveMode == Games.ControllerMode.DualShock4
             ? "Games see a DualShock 4. Rumble and the light bar are passed to your DualSense. The speaker needs DualSense mode."
@@ -125,7 +126,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         _ => "",
     };
 
-    public Brush StatusBrush => (Brush)Application.Current.Resources[_service.ConflictingApp != null ? "Danger" : _service.State switch
+    public Brush StatusBrush => (Brush)Application.Current.Resources[_service.ConflictingApp != null || _service.UsbipDriverProblem && _service.State == BridgeState.Connected ? "Danger" : _service.State switch
     {
         BridgeState.Attached => "Success",
         BridgeState.Connected => "Accent",

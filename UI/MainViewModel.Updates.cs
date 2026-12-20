@@ -108,6 +108,11 @@ partial class MainViewModel
             OpenReleaseNotes.Execute(null);
             return;
         }
+        if (_downloadedExe != null && !File.Exists(_downloadedExe))
+        {
+            Log.Warn("The downloaded update is gone, probably removed by an antivirus; downloading it again");
+            _downloadedExe = null;
+        }
         if (_downloadedExe == null && !await DownloadUpdateAsync()) return;
         if (_downloadedExe == null) return;
         try
@@ -117,8 +122,9 @@ partial class MainViewModel
             Log.Info($"Installing {_update.Version} and restarting");
             System.Windows.Application.Current.Shutdown();
         }
-        catch (System.ComponentModel.Win32Exception e)
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
+            _downloadedExe = null;
             UpdateStatus = "Update failed: " + e.Message;
             Log.Warn(UpdateStatus);
             RefreshUpdates();
