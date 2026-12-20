@@ -13,6 +13,8 @@ enum PadButton
     TouchLeftClick, TouchCenterClick, TouchRightClick,
     TouchLeft, TouchCenter, TouchRight,
     TwoFingerTap, TwoFingerClick,
+    LeftStickUp, LeftStickDown, LeftStickLeft, LeftStickRight,
+    RightStickUp, RightStickDown, RightStickLeft, RightStickRight,
 }
 
 enum BindingAction
@@ -81,10 +83,25 @@ sealed class ButtonBinding
 static class Pad
 {
     public static readonly PadButton[] All = Enum.GetValues<PadButton>();
-    public static readonly PadButton[] Physical = All.Where(b => b < PadButton.TouchLeftClick).ToArray();
+    public static readonly PadButton[] Physical = All.Where(b => b < PadButton.TouchLeftClick || IsStick(b)).ToArray();
     const int TouchWidth = 1920;
-    const uint ZoneClicks = 1u << (int)PadButton.TouchLeftClick | 1u << (int)PadButton.TouchCenterClick | 1u << (int)PadButton.TouchRightClick
-                            | 1u << (int)PadButton.TwoFingerClick;
+    const int StickCenter = 128, StickThreshold = 64;
+
+    public static bool IsStick(PadButton b) => b >= PadButton.LeftStickUp;
+
+    static (int axis, bool low) StickAxis(PadButton b) => b switch
+    {
+        PadButton.LeftStickUp => (1, true),
+        PadButton.LeftStickDown => (1, false),
+        PadButton.LeftStickLeft => (0, true),
+        PadButton.LeftStickRight => (0, false),
+        PadButton.RightStickUp => (3, true),
+        PadButton.RightStickDown => (3, false),
+        PadButton.RightStickLeft => (2, true),
+        _ => (2, false),
+    };
+    const ulong ZoneClicks = 1ul << (int)PadButton.TouchLeftClick | 1ul << (int)PadButton.TouchCenterClick | 1ul << (int)PadButton.TouchRightClick
+                            | 1ul << (int)PadButton.TwoFingerClick;
 
     public static string Name(PadButton b) => b switch
     {
@@ -105,6 +122,14 @@ static class Pad
         PadButton.TouchRight => "Touchpad right touch",
         PadButton.TwoFingerTap => "Two-finger tap",
         PadButton.TwoFingerClick => "Two-finger click",
+        PadButton.LeftStickUp => "Left stick up",
+        PadButton.LeftStickDown => "Left stick down",
+        PadButton.LeftStickLeft => "Left stick left",
+        PadButton.LeftStickRight => "Left stick right",
+        PadButton.RightStickUp => "Right stick up",
+        PadButton.RightStickDown => "Right stick down",
+        PadButton.RightStickLeft => "Right stick left",
+        PadButton.RightStickRight => "Right stick right",
         _ => b.ToString(),
     };
 
@@ -132,72 +157,90 @@ static class Pad
         _ => (-1, 0),
     };
 
-    public static uint Read(ReadOnlySpan<byte> s)
+    public static ulong Read(ReadOnlySpan<byte> s)
     {
-        uint mask = 0;
+        ulong mask = 0;
         foreach (var b in All)
         {
             var (o, m) = Bit(b);
-            if (o >= 0 && (s[o] & m) != 0) mask |= 1u << (int)b;
+            if (o >= 0 && (s[o] & m) != 0) mask |= 1ul << (int)b;
         }
         int hat = s[7] & 0x0F;
-        if (hat is 7 or 0 or 1) mask |= 1u << (int)PadButton.Up;
-        if (hat is 1 or 2 or 3) mask |= 1u << (int)PadButton.Right;
-        if (hat is 3 or 4 or 5) mask |= 1u << (int)PadButton.Down;
-        if (hat is 5 or 6 or 7) mask |= 1u << (int)PadButton.Left;
-        return mask | Touch(s);
+        if (hat is 7 or 0 or 1) mask |= 1ul << (int)PadButton.Up;
+        if (hat is 1 or 2 or 3) mask |= 1ul << (int)PadButton.Right;
+        if (hat is 3 or 4 or 5) mask |= 1ul << (int)PadButton.Down;
+        if (hat is 5 or 6 or 7) mask |= 1ul << (int)PadButton.Left;
+        return mask | Touch(s) | Sticks(s);
     }
 
-    static uint Touch(ReadOnlySpan<byte> s)
+    static ulong Sticks(ReadOnlySpan<byte> s)
+    {
+        ulong mask = 0;
+        for (var b = PadButton.LeftStickUp; b <= PadButton.RightStickRight; b++)
+        {
+            var (axis, low) = StickAxis(b);
+            int offset = s[axis] - StickCenter;
+            if (low ? offset <= -StickThreshold : offset >= StickThreshold) mask |= 1ul << (int)b;
+        }
+        return mask;
+    }
+
+    static ulong Touch(ReadOnlySpan<byte> s)
     {
         bool first = (s[32] & 0x80) == 0, second = (s[36] & 0x80) == 0;
         bool click = (s[9] & 0x02) != 0;
-        if (first && second) return click ? 1u << (int)PadButton.TwoFingerClick : 0;
+        if (first && second) return click ? 1ul << (int)PadButton.TwoFingerClick : 0;
         if (!first && !second) return 0;
         int o = first ? 32 : 36;
         int x = s[o + 1] | (s[o + 2] & 0x0F) << 8;
         int zone = x < TouchWidth / 3 ? 0 : x < TouchWidth * 2 / 3 ? 1 : 2;
-        uint mask = 1u << ((int)PadButton.TouchLeft + zone);
-        if (click) mask |= 1u << ((int)PadButton.TouchLeftClick + zone);
+        ulong mask = 1ul << ((int)PadButton.TouchLeft + zone);
+        if (click) mask |= 1ul << ((int)PadButton.TouchLeftClick + zone);
         return mask;
     }
 
-    public static void Press(Span<byte> s, uint mask, byte l2, byte r2)
+    public static void Press(Span<byte> s, ulong mask, byte l2, byte r2)
     {
         if (mask == 0) return;
         foreach (var b in Physical)
         {
-            if ((mask & (1u << (int)b)) == 0) continue;
+            if ((mask & (1ul << (int)b)) == 0) continue;
             var (o, m) = Bit(b);
             if (o >= 0) s[o] |= m;
             if (b == PadButton.L2) s[4] = l2;
             if (b == PadButton.R2) s[5] = r2;
+            if (IsStick(b))
+            {
+                var (axis, low) = StickAxis(b);
+                s[axis] = low ? (byte)0 : (byte)255;
+            }
         }
-        const uint dpad = 1u << (int)PadButton.Up | 1u << (int)PadButton.Down | 1u << (int)PadButton.Left | 1u << (int)PadButton.Right;
+        const ulong dpad = 1ul << (int)PadButton.Up | 1ul << (int)PadButton.Down | 1ul << (int)PadButton.Left | 1ul << (int)PadButton.Right;
         if ((mask & dpad) != 0) SetHat(s, (Read(s) | mask) & dpad);
     }
 
-    public static void Clear(Span<byte> s, uint mask)
+    public static void Clear(Span<byte> s, ulong mask)
     {
         if (mask == 0) return;
         foreach (var b in All)
         {
-            if ((mask & (1u << (int)b)) == 0) continue;
+            if ((mask & (1ul << (int)b)) == 0) continue;
             var (o, m) = Bit(b);
             if (o >= 0) s[o] &= (byte)~m;
             if (b == PadButton.L2) s[4] = 0;
             if (b == PadButton.R2) s[5] = 0;
+            if (IsStick(b)) s[StickAxis(b).axis] = StickCenter;
         }
         if ((mask & ZoneClicks) != 0) s[9] &= 0xFD;
-        const uint dpad = 1u << (int)PadButton.Up | 1u << (int)PadButton.Down | 1u << (int)PadButton.Left | 1u << (int)PadButton.Right;
+        const ulong dpad = 1ul << (int)PadButton.Up | 1ul << (int)PadButton.Down | 1ul << (int)PadButton.Left | 1ul << (int)PadButton.Right;
         if ((mask & dpad) == 0) return;
         SetHat(s, Read(s) & dpad & ~mask);
     }
 
-    static void SetHat(Span<byte> s, uint held)
+    static void SetHat(Span<byte> s, ulong held)
     {
-        bool up = (held & 1u << (int)PadButton.Up) != 0, down = (held & 1u << (int)PadButton.Down) != 0;
-        bool left = (held & 1u << (int)PadButton.Left) != 0, right = (held & 1u << (int)PadButton.Right) != 0;
+        bool up = (held & 1ul << (int)PadButton.Up) != 0, down = (held & 1ul << (int)PadButton.Down) != 0;
+        bool left = (held & 1ul << (int)PadButton.Left) != 0, right = (held & 1ul << (int)PadButton.Right) != 0;
         int hat = (up, right, down, left) switch
         {
             (true, false, false, false) => 0,
@@ -213,7 +256,7 @@ static class Pad
         s[7] = (byte)((s[7] & 0xF0) | hat);
     }
 
-    public static uint Mask(IEnumerable<PadButton> buttons) => buttons.Aggregate(0u, (m, b) => m | 1u << (int)b);
+    public static ulong Mask(IEnumerable<PadButton> buttons) => buttons.Aggregate(0ul, (m, b) => m | 1ul << (int)b);
 }
 
 sealed class InputMapper : IController
@@ -309,7 +352,7 @@ sealed class InputMapper : IController
             int n = Math.Min(len, _out.Length);
             Buffer.BlockCopy(buf, 0, _out, 0, n);
             var s = _out.AsSpan(2, 63);
-            uint held = Pad.Read(s);
+            ulong held = Pad.Read(s);
             bool wasEngaged = _gyro.Engaged;
             if (gyro) _gyro.Process(s, held, _bt);
             if (_gyro.Engaged != wasEngaged) Changed?.Invoke();
@@ -322,7 +365,7 @@ sealed class InputMapper : IController
             _wasPadMouse = pad;
             if (pad)
             {
-                consumed |= 1u << (int)PadButton.Touchpad;
+                consumed |= 1ul << (int)PadButton.Touchpad;
                 s[32] |= 0x80;
                 s[36] |= 0x80;
             }
@@ -333,13 +376,13 @@ sealed class InputMapper : IController
         }
     }
 
-    (uint consumed, uint pressed, byte l2, byte r2) Bindings(List<ButtonBinding> bindings, uint held, byte l2, byte r2)
+    (ulong consumed, ulong pressed, byte l2, byte r2) Bindings(List<ButtonBinding> bindings, ulong held, byte l2, byte r2)
     {
-        uint consumed = 0, pressed = 0;
+        ulong consumed = 0, pressed = 0;
         byte l2Out = 0, r2Out = 0;
         foreach (var (live, fired) in _active.ToList())
         {
-            uint need = Pad.Mask(fired.Buttons);
+            ulong need = Pad.Mask(fired.Buttons);
             if (!bindings.Contains(live) || (held & need) != need)
             {
                 Fire(fired, down: false);
@@ -349,7 +392,7 @@ sealed class InputMapper : IController
         foreach (var b in bindings)
         {
             if (b.Buttons.Count == 0) continue;
-            uint need = Pad.Mask(b.Buttons);
+            ulong need = Pad.Mask(b.Buttons);
             if ((held & need) != need) continue;
             if (!_active.TryGetValue(b, out var fired))
             {
@@ -360,7 +403,7 @@ sealed class InputMapper : IController
             if (fired.Action == BindingAction.PressButton && fired.Target is { } target)
             {
                 consumed |= need;
-                pressed |= 1u << (int)target;
+                pressed |= 1ul << (int)target;
                 byte value = fired.Buttons.Contains(PadButton.L2) ? l2 : fired.Buttons.Contains(PadButton.R2) ? r2 : (byte)255;
                 if (target == PadButton.L2) l2Out = Math.Max(l2Out, value);
                 if (target == PadButton.R2) r2Out = Math.Max(r2Out, value);
@@ -528,7 +571,7 @@ sealed class TwoFingerTap
     bool _down, _moved, _clicked;
     int _x, _y;
 
-    public uint Update(ReadOnlySpan<byte> s)
+    public ulong Update(ReadOnlySpan<byte> s)
     {
         long now = Environment.TickCount64;
         bool two = (s[32] & 0x80) == 0 && (s[36] & 0x80) == 0;
@@ -552,6 +595,6 @@ sealed class TwoFingerTap
                 _down = false;
             }
         }
-        return now < _pulseUntil ? 1u << (int)PadButton.TwoFingerTap : 0;
+        return now < _pulseUntil ? 1ul << (int)PadButton.TwoFingerTap : 0;
     }
 }

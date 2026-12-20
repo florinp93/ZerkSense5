@@ -26,7 +26,8 @@ sealed record ControllerStatus(
     bool Headphones,
     bool HeadsetMic,
     bool MicMuted,
-    int ReportRate);
+    int ReportRate,
+    bool Wired = false);
 
 sealed class BridgeService : IDisposable
 {
@@ -40,7 +41,8 @@ sealed class BridgeService : IDisposable
     readonly Thread _thread;
     readonly object _captureLock = new();
 
-    volatile DualSenseBt? _bt;
+    volatile IPad? _bt;
+    volatile bool _virtualAttached;
     volatile VirtualDualSense? _device;
     volatile VirtualXbox360? _xbox;
     volatile VirtualDualShock4? _ds4;
@@ -50,7 +52,7 @@ sealed class BridgeService : IDisposable
     int? _captureTarget;
     int _reports;
     long _lastReport;
-    const int SilenceMs = 3000;
+    const int SilenceMs = 3000, AttachWarnMs = 15000;
 
     public BridgeService(Config config)
     {
@@ -58,6 +60,7 @@ sealed class BridgeService : IDisposable
         _server = new UsbIpServer(config.UsbipPort);
         _server.SessionChanged += attached =>
         {
+            _virtualAttached = attached;
             if (_bt != null) State = attached ? BridgeState.Attached : BridgeState.Connected;
             Raise();
         };
@@ -231,6 +234,11 @@ sealed class BridgeService : IDisposable
 
     void TurnOff(IController controller)
     {
+        if (_bt is { Wired: true })
+        {
+            Log.Info("The controller is connected by USB cable, so it can't be turned off");
+            return;
+        }
         var pairing = controller.GetFeatureCached(0x09);
         if (pairing is not { Length: >= 6 })
         {
@@ -266,9 +274,10 @@ sealed class BridgeService : IDisposable
                 Raise();
             }
         }, null, 1000, 1000);
+        using var conflictTimer = new Timer(_ => CheckConflicts(), null, 0, 5000);
 
         State = BridgeState.WaitingForController;
-        Log.Info("Waiting for a DualSense connected over Bluetooth");
+        Log.Info(Config.UseWiredController ? "Waiting for a DualSense over Bluetooth or USB" : "Waiting for a DualSense connected over Bluetooth");
         Raise();
 
         while (!_quit.IsSet)
@@ -281,14 +290,15 @@ sealed class BridgeService : IDisposable
             }
             HidHideInstalled = _hidHide != null;
 
-            var info = DualSenseBt.Find();
+            var wired = Config.UseWiredController && !_virtualAttached ? DualSenseUsb.Find() : null;
+            var info = wired ?? DualSenseBt.Find();
             if (info == null)
             {
                 _quit.Wait(1500);
                 continue;
             }
 
-            using var bt = DualSenseBt.Open(info);
+            using IPad? bt = wired != null ? DualSenseUsb.Open(info, _audio) : DualSenseBt.Open(info);
             if (bt == null)
             {
                 Log.Warn("Found a DualSense but could not open it. Another app may be holding it exclusively.");
@@ -300,7 +310,38 @@ sealed class BridgeService : IDisposable
         _hidHide?.UnhideAll();
     }
 
-    void RunSession(HidDeviceInfo info, DualSenseBt bt)
+    static readonly (string Process, string Name)[] ConflictingApps =
+    [
+        ("DS4Windows", "DS4Windows"),
+        ("DSX", "DSX"),
+        ("DualSenseX", "DualSenseX"),
+        ("DualSenseY", "DualSenseY"),
+        ("InputMapper", "InputMapper"),
+        ("reWASDEngine", "reWASD"),
+        ("x360ce", "x360ce"),
+    ];
+
+    public string? ConflictingApp { get; private set; }
+
+    void CheckConflicts()
+    {
+        string? found = null;
+        foreach (var (process, name) in ConflictingApps)
+        {
+            var running = System.Diagnostics.Process.GetProcessesByName(process);
+            foreach (var p in running) p.Dispose();
+            if (running.Length == 0) continue;
+            found = name;
+            break;
+        }
+        if (found == ConflictingApp) return;
+        ConflictingApp = found;
+        if (found != null)
+            Log.Warn($"{found} is running. It can take the controller away from Zerk Sense 5, so the pad, its speaker or its haptics may not work. Close it while using Zerk Sense 5.");
+        Raise();
+    }
+
+    void RunSession(HidDeviceInfo info, IPad bt)
     {
         var gone = new ManualResetEventSlim();
         bt.Disconnected += gone.Set;
@@ -320,9 +361,9 @@ sealed class BridgeService : IDisposable
 
         _bt = bt;
         Input.Attach(bt);
-        Controller = new ControllerStatus(bt.IsEdge, 0, PowerState.Discharging, false, false, false, 0);
+        Controller = new ControllerStatus(bt.IsEdge, 0, PowerState.Discharging, false, false, false, 0, bt.Wired);
         State = BridgeState.Connected;
-        Log.Info($"Connected: DualSense{(bt.IsEdge ? " Edge" : "")} over Bluetooth");
+        Log.Info($"Connected: DualSense{(bt.IsEdge ? " Edge" : "")} over {(bt.Wired ? "USB" : "Bluetooth")}");
         Raise();
 
         bt.SendState(InitialState().ToReport32());
@@ -342,6 +383,8 @@ sealed class BridgeService : IDisposable
         {
             var mode = _wantedMode;
             PlugIn(bt, mode, usbip);
+            long pluggedIn = Environment.TickCount64;
+            bool warnedAttach = false;
             int which;
             do
             {
@@ -350,6 +393,11 @@ sealed class BridgeService : IDisposable
                 {
                     Log.Info("Controller stopped responding; treating it as turned off");
                     which = 0;
+                }
+                if (!warnedAttach && usbip != null && State != BridgeState.Attached && Environment.TickCount64 - pluggedIn > AttachWarnMs)
+                {
+                    warnedAttach = true;
+                    Log.Warn("Windows hasn't attached the virtual controller yet, so games and the DualSense speaker can't use it. Check that usbip-win2 is installed and that no other controller app is running, then restart Zerk Sense 5.");
                 }
             }
             while (which == WaitHandle.WaitTimeout || which == 2 && _wantedMode == mode);
@@ -371,7 +419,7 @@ sealed class BridgeService : IDisposable
         Raise();
     }
 
-    void PlugIn(DualSenseBt bt, ControllerMode mode, Usbip? usbip)
+    void PlugIn(IPad bt, ControllerMode mode, Usbip? usbip)
     {
         ActiveMode = mode;
         IUsbDevice device;

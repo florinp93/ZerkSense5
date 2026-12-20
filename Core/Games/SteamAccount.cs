@@ -85,6 +85,8 @@ sealed class SteamAccount : IDisposable
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     static readonly TimeSpan SyncEvery = TimeSpan.FromHours(6);
 
+    const string MobileApp = "3";
+
     sealed record Tokens(string SteamId, string Account, string Refresh, string Access);
 
     readonly object _gate = new();
@@ -218,7 +220,7 @@ sealed class SteamAccount : IDisposable
             while (DateTime.UtcNow < deadline)
             {
                 var begin = await PostAsync("IAuthenticationService/BeginAuthSessionViaQR/v1/",
-                    [("device_friendly_name", "Zerk Sense 5"), ("platform_type", "2")], ct);
+                    [("device_friendly_name", "Zerk Sense 5"), ("platform_type", MobileApp)], ct);
                 if (begin.Response is not { } session)
                 {
                     Failed("Couldn't reach Steam. Check the internet connection and try again.");
@@ -264,7 +266,11 @@ sealed class SteamAccount : IDisposable
             Failed("Steam answered in a way Zerk Sense 5 doesn't understand. Try again.");
             return;
         }
-        if (access.Length == 0) access = await AccessTokenAsync(refresh, steamId, ct) ?? "";
+        if (access.Length == 0 && await RenewAsync(refresh, steamId, ct) is { Access: { } renewed } r)
+        {
+            access = renewed;
+            refresh = r.Refresh ?? refresh;
+        }
         _tokens = new Tokens(steamId, account.Length > 0 ? account : steamId, refresh, access);
         Save(_tokens);
         lock (_gate) _login = null;
@@ -279,18 +285,25 @@ sealed class SteamAccount : IDisposable
         try
         {
             Update(s => s with { Status = SteamStatus.Syncing, Message = "" });
-            var (games, unauthorized) = await OwnedGamesAsync(tokens);
+            bool stale = ExpiresSoon(tokens.Access);
+            var (games, unauthorized) = stale ? (null, true) : await OwnedGamesAsync(tokens);
             if (unauthorized)
             {
-                string? access = await AccessTokenAsync(tokens.Refresh, tokens.SteamId, CancellationToken.None);
-                if (access == null)
+                var renewed = await RenewAsync(tokens.Refresh, tokens.SteamId, CancellationToken.None);
+                if (renewed.Denied)
                 {
-                    Log.Warn("Steam sign-in expired");
+                    Log.Warn($"Steam sign-in expired (EResult {renewed.EResult})");
                     Update(s => s with { Status = SteamStatus.NeedsSignIn, Message = "Steam ended this sign-in. Sign in again to update your games." });
                     return;
                 }
-                tokens = _tokens = tokens with { Access = access };
+                if (renewed.Access is not { } access)
+                {
+                    Update(s => s with { Status = SteamStatus.SignedIn, Message = "Couldn't reach Steam, showing the games from the last update." });
+                    return;
+                }
+                tokens = _tokens = tokens with { Access = access, Refresh = renewed.Refresh ?? tokens.Refresh };
                 Save(tokens);
+                if (renewed.Refresh != null) Log.Info("Steam sign-in renewed");
                 (games, _) = await OwnedGamesAsync(tokens);
             }
             if (games == null)
@@ -339,11 +352,22 @@ sealed class SteamAccount : IDisposable
         }
     }
 
-    static async Task<string?> AccessTokenAsync(string refresh, string steamId, CancellationToken ct)
+    readonly record struct Renewal(string? Access, string? Refresh, int EResult)
     {
-        var result = await PostAsync("IAuthenticationService/GenerateAccessTokenForApp/v1/", [("refresh_token", refresh), ("steamid", steamId)], ct);
-        return result.Response is { } r && Text(r, "access_token") is { Length: > 0 } token ? token : null;
+        public bool Denied => Access == null && EResult > 1;
     }
+
+    static async Task<Renewal> RenewAsync(string refresh, string steamId, CancellationToken ct)
+    {
+        var result = await PostAsync("IAuthenticationService/GenerateAccessTokenForApp/v1/",
+            [("refresh_token", refresh), ("steamid", steamId), ("renewal_type", "1")], ct);
+        if (result.Response is not { } r || Text(r, "access_token") is not { Length: > 0 } access) return new Renewal(null, null, result.EResult);
+        return new Renewal(access, Text(r, "refresh_token") is { Length: > 0 } next ? next : null, result.EResult);
+    }
+
+    static bool ExpiresSoon(string jwt) =>
+        Claims(jwt) is not { } claims || !claims.TryGetProperty("exp", out var exp) || !exp.TryGetInt64(out long seconds)
+        || DateTimeOffset.FromUnixTimeSeconds(seconds) < DateTimeOffset.UtcNow.AddMinutes(10);
 
     readonly record struct ApiResult(int EResult, JsonElement? Response);
 
@@ -370,6 +394,18 @@ sealed class SteamAccount : IDisposable
 
     static string? SteamIdFrom(string jwt)
     {
+        try
+        {
+            return Claims(jwt) is { } claims && claims.TryGetProperty("sub", out var sub) && sub.GetString() is { Length: 17 } id && id.All(char.IsAsciiDigit) ? id : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    static JsonElement? Claims(string jwt)
+    {
         var parts = jwt.Split('.');
         if (parts.Length < 2) return null;
         try
@@ -377,9 +413,9 @@ sealed class SteamAccount : IDisposable
             string body = parts[1].Replace('-', '+').Replace('_', '/');
             body = body.PadRight(body.Length + (4 - body.Length % 4) % 4, '=');
             using var doc = JsonDocument.Parse(Convert.FromBase64String(body));
-            return doc.RootElement.TryGetProperty("sub", out var sub) && sub.GetString() is { Length: 17 } id && id.All(char.IsAsciiDigit) ? id : null;
+            return doc.RootElement.ValueKind == JsonValueKind.Object ? doc.RootElement.Clone() : null;
         }
-        catch (Exception e) when (e is FormatException or JsonException or InvalidOperationException)
+        catch (Exception e) when (e is FormatException or JsonException)
         {
             return null;
         }

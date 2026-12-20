@@ -86,7 +86,7 @@ sealed partial class MainViewModel : INotifyPropertyChanged
                      nameof(IsConnected), nameof(ControllerName), nameof(StatusTitle), nameof(StatusDetail),
                      nameof(StatusBrush), nameof(BatteryPercent), nameof(BatteryText), nameof(PowerText),
                      nameof(IsCharging), nameof(VirtualText), nameof(HidHideText),
-                     nameof(HeadsetText), nameof(RateText), nameof(StreamsText),
+                     nameof(HeadsetText), nameof(RateText), nameof(LinkText), nameof(StreamsText),
                      nameof(ShowUsbipMissing), nameof(ShowHidHideMissing), nameof(MicMutedText), nameof(DriversText), nameof(DsxText),
                      nameof(MicMuted), nameof(ModeText),
                      nameof(TouchpadMouseState),
@@ -104,26 +104,28 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         BridgeState.Starting => "Starting…",
         BridgeState.PortInUse => "USB/IP port in use",
         BridgeState.WaitingForController => "Waiting for controller",
-        BridgeState.Connected => _service.UsbipInstalled ? "Connected · plugging in…" : "Connected over Bluetooth",
+        BridgeState.Connected => _service.UsbipInstalled ? "Connected · plugging in…" : C?.Wired == true ? "Connected over USB" : "Connected over Bluetooth",
         BridgeState.Attached => _service.ActiveMode == Games.ControllerMode.DualSense ? "Connected · wired mode active" : $"Connected · {Games.ControllerModes.Name(_service.ActiveMode)} mode",
         _ => "",
     };
 
-    public string StatusDetail => _service.State switch
+    public string StatusDetail => _service.ConflictingApp is { } app && _service.State != BridgeState.PortInUse
+        ? $"{app} is running and can take the controller away. Close it while using Zerk Sense 5."
+        : _service.State switch
     {
         BridgeState.PortInUse => $"Another program is using port {_cfg.UsbipPort}. Change it in Settings and restart.",
         BridgeState.WaitingForController => "Turn on your DualSense (press PS). Pair it in Windows Bluetooth settings first if you haven't.",
         BridgeState.Connected when !_service.UsbipInstalled => "Install usbip-win2 so games see a wired DualSense with haptics and audio.",
         BridgeState.Connected => "Waiting for Windows to attach the virtual controller.",
         BridgeState.Attached => _service.ActiveMode == Games.ControllerMode.DualShock4
-            ? "Games see a DualShock 4. Rumble and the light bar are passed to your DualSense."
+            ? "Games see a DualShock 4. Rumble and the light bar are passed to your DualSense. The speaker needs DualSense mode."
             : _service.ActiveMode == Games.ControllerMode.Xbox360
-            ? "Games see an Xbox 360 controller. Rumble is turned into DualSense feedback."
+            ? "Games see an Xbox 360 controller. Rumble is turned into DualSense feedback. The speaker needs DualSense mode."
             : "Games see a wired DualSense: HD haptics, speaker, mic and adaptive triggers work.",
         _ => "",
     };
 
-    public Brush StatusBrush => (Brush)Application.Current.Resources[_service.State switch
+    public Brush StatusBrush => (Brush)Application.Current.Resources[_service.ConflictingApp != null ? "Danger" : _service.State switch
     {
         BridgeState.Attached => "Success",
         BridgeState.Connected => "Accent",
@@ -149,11 +151,12 @@ sealed partial class MainViewModel : INotifyPropertyChanged
         : _service.UsbipInstalled ? "Wired DualSense: not attached" : "Wired DualSense: usbip-win2 missing";
 
     public string HidHideText => !_service.HidHideInstalled ? "HidHide: not installed"
-        : _service.ControllerHidden ? "HidHide: Bluetooth pad hidden" : "HidHide: off";
+        : _service.ControllerHidden ? "HidHide: real controller hidden" : "HidHide: off";
 
     public string HeadsetText => C == null ? "Headset: —" : C.Headphones ? (C.HeadsetMic ? "Headset with mic" : "Headphones plugged") : "No headset";
     public string MicMutedText => C?.MicMuted == true ? "Mic muted" : "Mic live";
     public string RateText => C == null ? "—" : $"{C.ReportRate} Hz";
+    public string LinkText => $"{(C?.Wired == true ? "USB" : "Bluetooth")} link: {RateText}";
 
     public string StreamsText => _service.State != BridgeState.Attached ? "Audio streams idle"
         : (_service.SpeakerStreamOpen, _service.MicStreamOpen) switch
@@ -300,6 +303,12 @@ sealed partial class MainViewModel : INotifyPropertyChanged
     {
         get => _cfg.UseHidHide;
         set { _cfg.UseHidHide = value; Saved(); Notify(nameof(ShowHidHideMissing)); }
+    }
+
+    public bool UseWiredController
+    {
+        get => _cfg.UseWiredController;
+        set { _cfg.UseWiredController = value; Saved(); }
     }
 
     public string UsbipPath

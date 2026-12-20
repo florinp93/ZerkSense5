@@ -33,6 +33,7 @@ sealed partial class Config
     public int AudioHapticsGate { get; set; } = 5;
     public int AudioHapticsSmoothness { get; set; } = 80;
     public bool AudioHapticsHitsOnly { get; set; }
+    public bool AudioHapticsFullRange { get; set; }
 
     public bool AutoXboxMode { get; set; } = true;
     public int RumbleStyle { get; set; }
@@ -112,6 +113,7 @@ sealed partial class Config
     public string? SkippedVersion { get; set; }
     public bool LowBatteryAlert { get; set; } = true;
     public bool UseHidHide { get; set; } = true;
+    public bool UseWiredController { get; set; } = true;
     public string UsbipPath { get; set; } = "";
     public int UsbipPort { get; set; } = 3240;
 

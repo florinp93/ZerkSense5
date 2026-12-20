@@ -35,7 +35,7 @@ partial class MainViewModel
     ButtonBinding? _editing;
     ButtonBinding? _editingOriginal;
     DispatcherTimer? _recordTimer;
-    uint _recorded;
+    ulong _recorded;
     long _recordStarted;
     bool _capturingKey;
 
@@ -226,6 +226,21 @@ partial class MainViewModel
     public ICommand AddSwapCrossCircle => _addSwapCrossCircle ??= new Relay(_ => AddSwap(PadButton.Cross, PadButton.Circle));
     ICommand? _addSwapCrossCircle;
 
+    public ICommand AddStickWasd => _addStickWasd ??= new Relay(_ =>
+    {
+        const int W = 0x57, A = 0x41, S = 0x53, D = 0x44;
+        var list = new List<ButtonBinding>(EditedBindings)
+        {
+            new() { Buttons = [PadButton.LeftStickUp], Action = BindingAction.Key, Key = W },
+            new() { Buttons = [PadButton.LeftStickLeft], Action = BindingAction.Key, Key = A },
+            new() { Buttons = [PadButton.LeftStickDown], Action = BindingAction.Key, Key = S },
+            new() { Buttons = [PadButton.LeftStickRight], Action = BindingAction.Key, Key = D },
+        };
+        Log.Info("Left stick sends W, A, S and D");
+        SetBindings(list);
+    });
+    ICommand? _addStickWasd;
+
     void AddSwap(PadButton a, PadButton b)
     {
         var list = new List<ButtonBinding>(EditedBindings)
@@ -328,14 +343,14 @@ partial class MainViewModel
             return;
         }
         if (_service.LastInput is not { Length: >= 63 } input) return;
-        uint held = Pad.Read(input);
+        ulong held = Pad.Read(input);
         _recorded |= held;
         if (_recorded != 0 && held == 0)
         {
-            const uint zoneClicks = 1u << (int)PadButton.TouchLeftClick | 1u << (int)PadButton.TouchCenterClick | 1u << (int)PadButton.TouchRightClick | 1u << (int)PadButton.TwoFingerClick;
-            const uint zoneTouches = 1u << (int)PadButton.TouchLeft | 1u << (int)PadButton.TouchCenter | 1u << (int)PadButton.TouchRight;
-            if ((_recorded & zoneClicks) != 0) _recorded &= ~(zoneTouches | 1u << (int)PadButton.Touchpad);
-            _editing.Buttons = Pad.All.Where(b => (_recorded & 1u << (int)b) != 0).ToList();
+            const ulong zoneClicks = 1ul << (int)PadButton.TouchLeftClick | 1ul << (int)PadButton.TouchCenterClick | 1ul << (int)PadButton.TouchRightClick | 1ul << (int)PadButton.TwoFingerClick;
+            const ulong zoneTouches = 1ul << (int)PadButton.TouchLeft | 1ul << (int)PadButton.TouchCenter | 1ul << (int)PadButton.TouchRight;
+            if ((_recorded & zoneClicks) != 0) _recorded &= ~(zoneTouches | 1ul << (int)PadButton.Touchpad);
+            _editing.Buttons = Pad.All.Where(b => (_recorded & 1ul << (int)b) != 0).ToList();
             StopRecording();
             LoadChips();
             NotifyEditor();

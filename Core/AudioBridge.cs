@@ -59,11 +59,13 @@ sealed class AudioBridge
     }
 
     bool SpeakerEnabled => _cfg.SpeakerSelect != 3;
-    bool MicEnabled => MicActive && _cfg.MicSelect != 3;
+    bool SpeakerInPackets => SpeakerEnabled && _bt() is not DualSenseUsb;
+    public bool MicEnabled => MicActive && _cfg.MicSelect != 3;
 
     public void ProcessUsbOut(ReadOnlySpan<byte> pcm)
     {
         int frames = pcm.Length / 8;
+        var wired = _bt() as DualSenseUsb;
         for (int i = 0; i < frames; i++)
         {
             var f = pcm.Slice(i * 8, 8);
@@ -72,9 +74,25 @@ sealed class AudioBridge
             float h0 = (short)(f[4] | f[5] << 8) / 32768f;
             float h1 = (short)(f[6] | f[7] << 8) / 32768f;
 
-            if (SpeakerEnabled)
+            if (wired != null)
+            {
+                if (SpeakerEnabled) wired.PushSpeaker(s0, s1);
+            }
+            else if (SpeakerEnabled)
                 _speakerResampler.Push(s0, s1, _onSpeaker);
             _hapticsResampler.Push(h0, h1, _onHaptic);
+        }
+    }
+
+    public void PushMicPcm(ReadOnlySpan<float> mono)
+    {
+        if (!MicEnabled || mono.Length == 0) return;
+        var pcm = new short[mono.Length];
+        for (int i = 0; i < pcm.Length; i++) pcm[i] = (short)Math.Clamp((int)(mono[i] * 32767f), short.MinValue, short.MaxValue);
+        lock (_micLock)
+        {
+            if (_micFifo.Count >= 8) _micFifo.Dequeue();
+            _micFifo.Enqueue(pcm);
         }
     }
 
@@ -149,7 +167,7 @@ sealed class AudioBridge
     int Buffered()
     {
         lock (_fifoLock)
-            return SpeakerEnabled ? Math.Min(_hapticsFifo.Count, _speakerFifo.Count) : _hapticsFifo.Count;
+            return SpeakerInPackets ? Math.Min(_hapticsFifo.Count, _speakerFifo.Count) : _hapticsFifo.Count;
     }
 
     void SendLoop()
@@ -191,13 +209,14 @@ sealed class AudioBridge
         byte[] report;
         lock (_fifoLock)
         {
+            bool withSpeaker = SpeakerInPackets;
             if (_hapticsFifo.Count < frames) return false;
-            if (SpeakerEnabled && _speakerFifo.Count < frames) return false;
+            if (withSpeaker && _speakerFifo.Count < frames) return false;
 
             var haptics = new byte[frames * SampleSize];
             for (int i = 0; i < frames; i++) _hapticsFifo.Dequeue().CopyTo(haptics, i * SampleSize);
 
-            if (!SpeakerEnabled)
+            if (!withSpeaker)
             {
                 _speakerFifo.Clear();
                 report = HapticsOnly(haptics, frames == 2);

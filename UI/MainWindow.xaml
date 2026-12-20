@@ -1285,6 +1285,14 @@
                                     <Grid Style="{StaticResource Row}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Full range" Style="{StaticResource Label}" FontSize="13" />
+                                            <TextBlock Text="Play the sound itself through the haptics, up to 1300 Hz. Best for music." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding AudioHapticsFullRange}" />
+                                    </Grid>
+                                    <Grid Style="{StaticResource Row}" IsEnabled="{Binding AudioHapticsShaped}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="Hits only" Style="{StaticResource Label}" FontSize="13" />
                                             <TextBlock Text="Feel impacts and explosions, not music or steady sound." Style="{StaticResource Hint}" TextWrapping="Wrap" />
                                         </StackPanel>
@@ -1296,7 +1304,7 @@
                                         <Slider Grid.Column="1" Minimum="0" Maximum="200" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AudioHapticsIntensity}" />
                                         <TextBlock Grid.Column="2" Text="{Binding AudioHapticsIntensityText}" Style="{StaticResource Value}" />
                                     </Grid>
-                                    <Grid Style="{StaticResource Row}">
+                                    <Grid Style="{StaticResource Row}" IsEnabled="{Binding AudioHapticsShaped}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="Bass cut-off" Style="{StaticResource Label}" FontSize="13" ToolTip="Lower feels only deep hits; higher adds more detail." />
                                         <Slider Grid.Column="1" Minimum="30" Maximum="250" SmallChange="5" LargeChange="10" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AudioHapticsCutoff}" />
@@ -1308,7 +1316,7 @@
                                         <Slider Grid.Column="1" Minimum="0" Maximum="30" SmallChange="1" LargeChange="2" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding AudioHapticsGate}" />
                                         <TextBlock Grid.Column="2" Text="{Binding AudioHapticsGateText}" Style="{StaticResource Value}" />
                                     </Grid>
-                                    <Grid Style="{StaticResource Row}">
+                                    <Grid Style="{StaticResource Row}" IsEnabled="{Binding AudioHapticsShaped}">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="110" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="Smoothness" Style="{StaticResource Label}" FontSize="13" ToolTip="How long each hit lingers." />
                                         <Slider Grid.Column="1" Minimum="20" Maximum="400" SmallChange="10" LargeChange="20" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding AudioHapticsSmoothness}" />
@@ -1634,6 +1642,7 @@
                                             <Button Content="L3 + R3 → touchpad mouse" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddTouchpadToggle}" Margin="0,0,8,8" />
                                             <Button Content="Swap Circle and Square" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddSwapCircleSquare}" Margin="0,0,8,8" />
                                             <Button Content="Swap Cross and Circle" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddSwapCrossCircle}" Margin="0,0,8,8" />
+                                            <Button Content="Left stick → WASD" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddStickWasd}" Margin="0,0,8,8" />
                                             <Button Content="Turn-off combo" Style="{StaticResource GhostButton}" Padding="12,5" Command="{Binding AddTurnOff}" Margin="0,0,8,8"
                                                     ToolTip="L1 + R1 + L2 + R2 + Create + Options turns the controller off" />
                                         </WrapPanel>
@@ -2194,7 +2203,7 @@
                                 <Border Style="{StaticResource Divider}" />
                                 <TextBlock Text="{Binding VirtualText}" FontSize="13" />
                                 <TextBlock Text="{Binding HidHideText}" FontSize="13" Margin="0,4,0,0" />
-                                <TextBlock Text="{Binding RateText, StringFormat=Bluetooth link: {0}}" FontSize="13" Margin="0,4,0,0" />
+                                <TextBlock Text="{Binding LinkText}" FontSize="13" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource CardBorder}">
@@ -2202,10 +2211,19 @@
                                 <Grid Style="{StaticResource Row}">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Hide the Bluetooth controller" Style="{StaticResource Label}" />
+                                        <TextBlock Text="Hide the real controller" Style="{StaticResource Label}" />
                                         <TextBlock Text="Uses HidHide so games only see the virtual one. Applies on the next connection." Style="{StaticResource Hint}" />
                                     </StackPanel>
                                     <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding UseHidHide}" />
+                                </Grid>
+                                <Border Style="{StaticResource Divider}" />
+                                <Grid Style="{StaticResource Row}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Use a controller on a USB cable" Style="{StaticResource Label}" />
+                                        <TextBlock Text="A DualSense plugged in by cable gets the same features as over Bluetooth. Applies on the next connection." Style="{StaticResource Hint}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding UseWiredController}" />
                                 </Grid>
                                 <Border Style="{StaticResource Divider}" />
                                 <Grid Style="{StaticResource Row}">

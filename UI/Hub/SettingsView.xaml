@@ -190,11 +190,12 @@
                             <TextBlock Text="{Binding DriversText}" Style="{StaticResource HBody}" />
                             <TextBlock Text="{Binding VirtualText}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,8,0,0" />
                             <TextBlock Text="{Binding HidHideText}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,4,0,0" />
-                            <TextBlock Text="{Binding RateText, StringFormat='Bluetooth link: {0}'}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding LinkText}" Style="{StaticResource HBodyDim}" FontSize="19" Margin="0,4,0,0" />
                             <Button Style="{StaticResource SmallButton}" Content="Manage" HorizontalAlignment="Left" Margin="0,16,0,0" Command="{Binding OpenSetup}" />
                         </StackPanel>
                     </Border>
-                    <hub:HubToggle Label="Hide the Bluetooth controller" Hint="Games see only the virtual controller" IsOn="{Binding UseHidHide}" />
+                    <hub:HubToggle Label="Hide the real controller" Hint="Games see only the virtual controller" IsOn="{Binding UseHidHide}" />
+                    <hub:HubToggle Label="Use a controller on a USB cable" Hint="A DualSense plugged in by cable gets the same features as over Bluetooth" IsOn="{Binding UseWiredController}" />
                     <TextBlock Text="usbip.exe location" Style="{StaticResource SectionTitle}" />
                     <Grid Margin="24,0,24,0">
                         <TextBox Style="{StaticResource HTextBox}" Tag="Found automatically" Text="{Binding UsbipPath, UpdateSourceTrigger=LostFocus}" Margin="0,0,140,0" />

@@ -66,7 +66,7 @@ sealed class GyroAim
         Calibrated = true;
     }
 
-    public bool Process(Span<byte> s, uint held, IController? bt)
+    public bool Process(Span<byte> s, ulong held, IController? bt)
     {
         var mode = _cfg.Now.GyroMode;
         if (mode == GyroMode.Off)
@@ -137,9 +137,9 @@ sealed class GyroAim
 
     static byte Stick(double x) => (byte)Math.Clamp(Math.Round(128 + Math.Clamp(x, -1, 1) * 127), 0, 255);
 
-    bool Active(uint held)
+    bool Active(ulong held)
     {
-        bool down = (held & (1u << (int)_cfg.GyroButton)) != 0;
+        bool down = (held & (1ul << (int)_cfg.GyroButton)) != 0;
         bool pressed = down && !_wasHeld;
         _wasHeld = down;
         return _cfg.GyroActivation switch

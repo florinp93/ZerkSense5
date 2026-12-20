@@ -153,4 +153,61 @@ static unsafe class HidNative
     }
 
     public static void SetInputBuffers(SafeFileHandle h, int n) => HidD_SetNumInputBuffers(h, n);
+
+    const int CR_SUCCESS = 0;
+    static readonly Guid ContainerIdKey = new("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c");
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct DEVPROPKEY
+    {
+        public Guid fmtid;
+        public uint pid;
+    }
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    static extern int CM_Locate_DevNodeW(out int devInst, string deviceId, int flags);
+
+    [DllImport("cfgmgr32.dll")]
+    static extern int CM_Get_Parent(out int parent, int devInst, int flags);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    static extern int CM_Get_Device_IDW(int devInst, char* buffer, int length, int flags);
+
+    [DllImport("cfgmgr32.dll")]
+    static extern int CM_Get_DevNode_PropertyW(int devInst, ref DEVPROPKEY key, out uint type, byte* buffer, ref int size, int flags);
+
+    public static List<string> Ancestors(string instanceId)
+    {
+        var chain = new List<string>();
+        if (CM_Locate_DevNodeW(out int node, instanceId, 0) != CR_SUCCESS) return chain;
+        char* id = stackalloc char[512];
+        while (CM_Get_Parent(out int parent, node, 0) == CR_SUCCESS)
+        {
+            node = parent;
+            if (CM_Get_Device_IDW(node, id, 512, 0) != CR_SUCCESS) break;
+            chain.Add(new string(id));
+        }
+        return chain;
+    }
+
+    public static bool IsVirtualUsb(IReadOnlyList<string> ancestors)
+    {
+        foreach (var id in ancestors)
+        {
+            if (id.Contains("USBIP", StringComparison.OrdinalIgnoreCase)) return true;
+            if (id.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase) || id.StartsWith("HID\\", StringComparison.OrdinalIgnoreCase)) continue;
+            return id.StartsWith("ROOT\\", StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
+
+    public static Guid? ContainerId(string instanceId)
+    {
+        if (CM_Locate_DevNodeW(out int node, instanceId, 0) != CR_SUCCESS) return null;
+        var key = new DEVPROPKEY { fmtid = ContainerIdKey, pid = 2 };
+        byte* buf = stackalloc byte[16];
+        int size = 16;
+        if (CM_Get_DevNode_PropertyW(node, ref key, out _, buf, ref size, 0) != CR_SUCCESS || size != 16) return null;
+        return new Guid(new ReadOnlySpan<byte>(buf, 16));
+    }
 }

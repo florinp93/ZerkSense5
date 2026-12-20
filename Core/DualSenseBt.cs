@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.Win32.SafeHandles;
 
 namespace ZerkSense5;
@@ -13,7 +14,18 @@ interface IController
     void SendAudio(byte[] report);
 }
 
-sealed class DualSenseBt : IController, IDisposable
+interface IPad : IController, IDisposable
+{
+    HidDeviceInfo Info { get; }
+    bool IsEdge { get; }
+    bool Alive { get; }
+    bool Wired { get; }
+    event Action? Disconnected;
+    void Start();
+    void InitFeatures();
+}
+
+sealed class DualSenseBt : IPad
 {
     public const int BtInputLength = 78;
 
@@ -30,6 +42,8 @@ sealed class DualSenseBt : IController, IDisposable
     readonly CancellationTokenSource _cts = new();
     byte _seq;
     readonly ConcurrentDictionary<int, bool> _padRequired = new();
+    readonly StateRepeats _repeats = new();
+    const int StuckWriteMs = 500;
 
     public event Action<byte[], int>? InputReport;
     public event Action? Disconnected;
@@ -39,6 +53,7 @@ sealed class DualSenseBt : IController, IDisposable
     public bool IsEdge { get; private set; }
     volatile bool _alive = true;
     public bool Alive => _alive;
+    public bool Wired => false;
 
     DualSenseBt(HidDeviceInfo info, SafeFileHandle io, SafeFileHandle feature)
     {
@@ -163,8 +178,8 @@ sealed class DualSenseBt : IController, IDisposable
             {
                 _writeSignal.Wait(_cts.Token);
                 byte[]? report = _stateQueue.TryTake(out var s) ? s : _audioQueue.TryDequeue(out var a) ? a : null;
-                if (report == null) continue;
-                Write(report);
+                if (report == null || !_repeats.ShouldSend(report)) continue;
+                if (!Write(report)) Recover(report);
             }
         }
         catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
@@ -173,7 +188,7 @@ sealed class DualSenseBt : IController, IDisposable
         Fail();
     }
 
-    void Write(byte[] report)
+    bool Write(byte[] report)
     {
         report[1] = (byte)((report[1] & 0x0F) | (_seq << 4));
         _seq = (byte)((_seq + 1) & 0x0F);
@@ -184,8 +199,7 @@ sealed class DualSenseBt : IController, IDisposable
         {
             try
             {
-                _stream.Write(report, 0, len);
-                return;
+                return WriteTimed(report, len);
             }
             catch (IOException)
             {
@@ -194,7 +208,45 @@ sealed class DualSenseBt : IController, IDisposable
         }
         var padded = new byte[Math.Max(len, _info.OutputLength)];
         report.CopyTo(padded, 0);
-        _stream.Write(padded, 0, padded.Length);
+        return WriteTimed(padded, padded.Length);
+    }
+
+    bool WriteTimed(byte[] buf, int len)
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        var task = _stream.WriteAsync(buf, 0, len, cancel.Token);
+        if (((IAsyncResult)task).AsyncWaitHandle.WaitOne(StuckWriteMs))
+        {
+            task.GetAwaiter().GetResult();
+            return true;
+        }
+        cancel.Cancel();
+        if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(1000))
+            task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        else if (task.IsFaulted)
+            _ = task.Exception;
+        _cts.Token.ThrowIfCancellationRequested();
+        return false;
+    }
+
+    void Recover(byte[] stuck)
+    {
+        var pending = new List<byte[]> { stuck };
+        while (_stateQueue.TryTake(out var r)) pending.Add(r);
+        while (_audioQueue.TryDequeue(out _)) { }
+        var seen = new HashSet<int>();
+        var keep = new List<byte[]>();
+        for (int i = pending.Count - 1; i >= 0; i--)
+            if (StateRepeats.Kind(pending[i]) is not int kind || seen.Add(kind))
+                keep.Add(pending[i]);
+        keep.Reverse();
+        _repeats.Clear();
+        foreach (var r in keep)
+        {
+            _stateQueue.Add(r);
+            _writeSignal.Release();
+        }
+        Log.Warn("Bluetooth output got stuck; sending the latest controller state again");
     }
 
     void Fail()
@@ -212,6 +264,58 @@ sealed class DualSenseBt : IController, IDisposable
         _stream.Dispose();
         _feature.Dispose();
     }
+}
+
+sealed class StateRepeats
+{
+    const int ChangeWindowMs = 100, RefreshMs = 250;
+    const int CrcLength = 4;
+
+    sealed class Entry
+    {
+        public byte[] Last = [];
+        public long Changed, Sent;
+        public bool Dirty;
+    }
+
+    readonly Dictionary<int, Entry> _entries = new();
+
+    public static int? Kind(byte[] report) =>
+        report.Length >= 78 && report[0] == 0x31 ? report[3] | report[4] << 8 | report[41] << 16 : null;
+
+    public bool ShouldSend(byte[] report)
+    {
+        if (Kind(report) is not int kind) return true;
+        long now = Stopwatch.GetTimestamp();
+        if (!_entries.TryGetValue(kind, out var e))
+        {
+            _entries[kind] = e = new Entry();
+            return Sent(kind, e, report, now, changed: true);
+        }
+        var body = report.AsSpan(2, report.Length - 2 - CrcLength);
+        if (e.Dirty || !body.SequenceEqual(e.Last.AsSpan(2, e.Last.Length - 2 - CrcLength)))
+            return Sent(kind, e, report, now, changed: true);
+        if (Stopwatch.GetElapsedTime(e.Changed, now).TotalMilliseconds < ChangeWindowMs ||
+            Stopwatch.GetElapsedTime(e.Sent, now).TotalMilliseconds >= RefreshMs)
+            return Sent(kind, e, report, now, changed: false);
+        return false;
+    }
+
+    bool Sent(int kind, Entry e, byte[] report, long now, bool changed)
+    {
+        if (changed)
+        {
+            e.Last = report;
+            e.Changed = now;
+            e.Dirty = false;
+            foreach (var (other, o) in _entries)
+                if (other != kind && (other & kind) != 0) o.Dirty = true;
+        }
+        e.Sent = now;
+        return true;
+    }
+
+    public void Clear() => _entries.Clear();
 }
 
 static class FakeDs5

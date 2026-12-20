@@ -62,7 +62,11 @@ sealed class App : Application
             Shutdown();
             return;
         }
-        if (!_demo) _service.Start();
+        if (!_demo)
+        {
+            _service.Start();
+            _ = Task.Run(StartupTask.Repair);
+        }
 
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZerkSense5");
         _games = _demo

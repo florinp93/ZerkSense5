@@ -76,13 +76,14 @@ For games that support the PlayStation 4 controller but not the DualSense, it ca
 The idea comes from [DS5Dongle](https://github.com/awalol/DS5Dongle), which does the wired-over-wireless part with a Raspberry Pi Pico. Zerk Sense 5 does it in software, with the PC's own Bluetooth.
 
 - **Wired features over Bluetooth:** HD haptics, speaker, headset jack, microphone, adaptive triggers and lightbar.
+- **Also on a USB cable:** a DualSense plugged in by cable goes through the same virtual controller, so audio haptics, bindings, gyro, trigger and light effects work wired too. It can be turned off in Settings.
 - **PCGamingWiki matching:** each game's controller support is looked up on [PCGamingWiki](https://www.pcgamingwiki.com), so Auto picks the right mode per game. A wrong or missing match can be fixed from the game's page.
 - **DualShock 4 and Xbox 360 modes** for games without DualSense support, with rumble played as HD haptics or classic rumble.
-- **Haptics from game audio:** the game's bass drives the grips in games without their own haptics. Only the game's audio is captured, not music or voice chat.
+- **Haptics from game audio:** the game's bass drives the grips in games without their own haptics. Only the game's audio is captured, not music or voice chat. Full range plays the sound itself through the grips, up to 1300 Hz, which suits music players added as games.
 - **DSX mods:** game mods made for DSX drive the adaptive triggers and lights without DSX installed. See [DSX mods](#dsx-mods).
 - **PlayStation button prompt mods:** when PCGamingWiki lists one, the game's page shows the steps and links.
 - **Per-game profiles:** controller mode, haptics and trigger strength, lightbar colour, audio haptics, trigger effects, touchpad mouse, gyro aiming and bindings.
-- **Touchpad as mouse, gyro aiming and button bindings,** including remapping, touchpad zones and combos.
+- **Touchpad as mouse, gyro aiming and button bindings,** including remapping, touchpad zones, stick directions (for example the left stick as W, A, S and D) and combos.
 - **Games stay in charge:** when a game drives the triggers, lightbar or haptics itself, Zerk Sense 5 steps aside until it closes.
 - **Trigger Lab, lightbar effects and an overlay** that shows what the controller is doing in the current game.
 - **Battery** in the app, the tray and Couch Mode, with charging and low battery notices.
@@ -203,6 +204,8 @@ Settings and per-game profiles are saved to `config.json` next to the executable
 - Once Steam has started a game on one drive, it keeps it there; picking another drive for it has no effect until it's uninstalled in Steam.
 - Steam doesn't share live download progress, so progress and speed are worked out from the download rate Steam logs about once a minute and can differ a little from Steam's own numbers. Pausing and cancelling downloads happen in Steam.
 - Audio quality depends on the Bluetooth adapter. If the speaker stutters, switch the packet mode to Single or raise the audio buffer.
+- Other controller apps such as DS4Windows, DSX or reWASD can take the controller first. Zerk Sense 5 warns when one is running; close it while using Zerk Sense 5.
+- On a USB cable, speaker and haptics sound goes through the controller's own Windows sound device, which adds a little delay compared with a game playing to it directly.
 - Switching between DualSense and Xbox 360 mode while a game is running relies on the game handling controller hotplug.
 
 ## Credits

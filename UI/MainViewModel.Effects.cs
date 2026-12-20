@@ -128,6 +128,28 @@ partial class MainViewModel
         }
     }
 
+    public bool AudioHapticsFullRange
+    {
+        get => TuningProfile?.AudioHapticsFullRange ?? _cfg.AudioHapticsFullRange;
+        set
+        {
+            if (TuningProfile is { } p)
+            {
+                p.AudioHapticsFullRange = value;
+                ProfileChanged();
+            }
+            else
+            {
+                _cfg.AudioHapticsFullRange = value;
+                Saved();
+            }
+            Notify();
+            Notify(nameof(AudioHapticsShaped));
+        }
+    }
+
+    public bool AudioHapticsShaped => !AudioHapticsFullRange;
+
     public double AudioLevel => _service.AudioHaptics.Enabled ? Math.Min(1, _service.AudioHaptics.Level) * 240 : 0;
 
     public string AudioHapticsStatus =>
@@ -188,7 +210,7 @@ partial class MainViewModel
         nameof(OwnHapticsTuning), nameof(ShowHapticsTuning), nameof(RumbleStyle), nameof(RumbleStrength), nameof(RumbleStrengthText),
         nameof(AudioHapticsIntensity), nameof(AudioHapticsIntensityText), nameof(AudioHapticsCutoff), nameof(AudioHapticsCutoffText),
         nameof(AudioHapticsGate), nameof(AudioHapticsGateText), nameof(AudioHapticsSmoothness), nameof(AudioHapticsSmoothnessText),
-        nameof(AudioHapticsHitsOnly),
+        nameof(AudioHapticsHitsOnly), nameof(AudioHapticsFullRange), nameof(AudioHapticsShaped),
     ];
 
     public int ProfileAudioHaptics

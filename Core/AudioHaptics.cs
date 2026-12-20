@@ -8,10 +8,13 @@ sealed class AudioHaptics : IHapticsSource
     const int TargetLatency = HapticsMixer.Rate * 30 / 1000;
     public const int MaxIntensity = 200;
     const double HitRelease = 30, HitAverage = 300, HitMargin = 1.15, HitBoost = 2.5;
+    public const double FullRangeLow = 30, FullRangeHigh = 1300;
+    const double ShapedGain = 6, FullRangeGain = 2, FullRangeRelease = 60;
 
     readonly Config _cfg;
     readonly HapticsMixer _mixer;
     readonly Biquad[] _lowL = [new(), new()], _lowR = [new(), new()];
+    readonly Biquad[] _fullL = FullRangeChain(), _fullR = FullRangeChain();
     readonly Hits _hitsL = new(), _hitsR = new();
     double _envL, _envR, _carrier;
     int _decimate;
@@ -49,34 +52,15 @@ sealed class AudioHaptics : IHapticsSource
         UpdateFilters();
         double attack = Coef(3), release = Coef(Math.Clamp(_cfg.Now.AudioHapticsSmoothness, 20, 400));
         double gate = _cfg.Now.AudioHapticsGate / 100.0 * 0.1;
-        double gain = _cfg.Now.AudioHapticsIntensity / 100.0 * 6;
+        double intensity = _cfg.Now.AudioHapticsIntensity / 100.0;
         bool hitsOnly = _cfg.Now.AudioHapticsHitsOnly;
-        double hitRelease = Coef(HitRelease), average = Coef(HitAverage);
         int n = frames.Length / 2;
-        float level = 0;
+        float level;
         lock (_lock)
         {
-            for (int i = 0; i < n; i++)
-            {
-                double l = Math.Abs(_lowL[1].Run(_lowL[0].Run(frames[i * 2])));
-                double r = Math.Abs(_lowR[1].Run(_lowR[0].Run(frames[i * 2 + 1])));
-                if (hitsOnly)
-                {
-                    l = _hitsL.Run(l, attack, hitRelease, average);
-                    r = _hitsR.Run(r, attack, hitRelease, average);
-                }
-                _envL = Follow(_envL, l, attack, release);
-                _envR = Follow(_envR, r, attack, release);
-                if (++_decimate < Decimation) continue;
-                _decimate = 0;
-
-                double carrier = Math.Sin(_carrier);
-                _carrier = (_carrier + 2 * Math.PI * CarrierHz / HapticsMixer.Rate) % (2 * Math.PI);
-                float outL = (float)Math.Min(1.0, Gate(_envL, gate) * gain);
-                float outR = (float)Math.Min(1.0, Gate(_envR, gate) * gain);
-                level = Math.Max(level, Math.Max(outL, outR));
-                Write((float)(outL * carrier), (float)(outR * carrier));
-            }
+            level = _cfg.Now.AudioHapticsFullRange
+                ? FeedFullRange(frames, n, gate, intensity * FullRangeGain, attack, Coef(FullRangeRelease))
+                : FeedShaped(frames, n, gate, intensity * ShapedGain, attack, release, hitsOnly);
             while (_count > TargetLatency * 2)
             {
                 _read = (_read + 1) % RingSize;
@@ -85,6 +69,71 @@ sealed class AudioHaptics : IHapticsSource
         }
         Level = level;
         if (level > 0) _mixer.Wake();
+    }
+
+    float FeedShaped(ReadOnlySpan<float> frames, int n, double gate, double gain, double attack, double release, bool hitsOnly)
+    {
+        double hitRelease = Coef(HitRelease), average = Coef(HitAverage);
+        float level = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double l = Math.Abs(_lowL[1].Run(_lowL[0].Run(frames[i * 2])));
+            double r = Math.Abs(_lowR[1].Run(_lowR[0].Run(frames[i * 2 + 1])));
+            if (hitsOnly)
+            {
+                l = _hitsL.Run(l, attack, hitRelease, average);
+                r = _hitsR.Run(r, attack, hitRelease, average);
+            }
+            _envL = Follow(_envL, l, attack, release);
+            _envR = Follow(_envR, r, attack, release);
+            if (++_decimate < Decimation) continue;
+            _decimate = 0;
+
+            double carrier = Math.Sin(_carrier);
+            _carrier = (_carrier + 2 * Math.PI * CarrierHz / HapticsMixer.Rate) % (2 * Math.PI);
+            float outL = (float)Math.Min(1.0, Gate(_envL, gate) * gain);
+            float outR = (float)Math.Min(1.0, Gate(_envR, gate) * gain);
+            level = Math.Max(level, Math.Max(outL, outR));
+            Write((float)(outL * carrier), (float)(outR * carrier));
+        }
+        return level;
+    }
+
+    float FeedFullRange(ReadOnlySpan<float> frames, int n, double gate, double gain, double attack, double release)
+    {
+        float level = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double l = Band(_fullL, frames[i * 2]);
+            double r = Band(_fullR, frames[i * 2 + 1]);
+            _envL = Follow(_envL, Math.Abs(l), attack, release);
+            _envR = Follow(_envR, Math.Abs(r), attack, release);
+            if (++_decimate < Decimation) continue;
+            _decimate = 0;
+
+            float outL = (float)Math.Tanh(l * gain * Open(_envL, gate));
+            float outR = (float)Math.Tanh(r * gain * Open(_envR, gate));
+            level = Math.Max(level, Math.Max(Math.Abs(outL), Math.Abs(outR)));
+            Write(outL, outR);
+        }
+        return level;
+    }
+
+    static double Band(Biquad[] chain, double x)
+    {
+        foreach (var b in chain) x = b.Run(x);
+        return x;
+    }
+
+    static double Open(double env, double threshold) =>
+        threshold <= 0 ? 1 : Math.Clamp((env - threshold) / threshold, 0, 1);
+
+    static Biquad[] FullRangeChain()
+    {
+        var chain = new Biquad[] { new(), new(), new(), new(), new() };
+        chain[0].HighPass(FullRangeLow, LoopbackCapture.SampleRate);
+        for (int i = 1; i < chain.Length; i++) chain[i].LowPass(FullRangeHigh, LoopbackCapture.SampleRate);
+        return chain;
     }
 
     static double Gate(double env, double threshold) => env <= threshold ? 0 : env - threshold;
@@ -125,6 +174,7 @@ sealed class AudioHaptics : IHapticsSource
             _envL = _envR = 0;
             _hitsL.Reset();
             _hitsR.Reset();
+            foreach (var b in _lowL.Concat(_lowR).Concat(_fullL).Concat(_fullR)) b.Clear();
         }
         Level = 0;
     }
@@ -165,6 +215,19 @@ sealed class AudioHaptics : IHapticsSource
             _a1 = -2 * cos / a0;
             _a2 = (1 - alpha) / a0;
         }
+
+        public void HighPass(double hz, double rate)
+        {
+            double w = 2 * Math.PI * hz / rate, cos = Math.Cos(w), alpha = Math.Sin(w) / (2 * Math.Sqrt(0.5));
+            double a0 = 1 + alpha;
+            _b0 = (1 + cos) / 2 / a0;
+            _b1 = -(1 + cos) / a0;
+            _b2 = _b0;
+            _a1 = -2 * cos / a0;
+            _a2 = (1 - alpha) / a0;
+        }
+
+        public void Clear() => _z1 = _z2 = 0;
 
         public double Run(double x)
         {

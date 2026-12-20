@@ -1704,6 +1704,7 @@ static partial class Diagnostics
         {
             var r = new byte[78];
             r[0] = 0x31;
+            r[2] = r[3] = r[4] = r[5] = 128;
             r[2 + 7] = 0x08;
             r[2 + 32] = 0x80;
             r[2 + 36] = 0x80;
@@ -1736,12 +1737,34 @@ static partial class Diagnostics
         pad.Push(report);
         Check(seen != null && (seen[2 + 7] & 0x0F) == 0 && (seen[2 + 7] & 0x20) == 0, "Remap: Cross can press D-pad up");
 
+        padCfg.Bindings =
+        [
+            new ButtonBinding { Buttons = [PadButton.LeftStickUp], Action = BindingAction.Nothing },
+            new ButtonBinding { Buttons = [PadButton.LeftStickRight], Action = BindingAction.Nothing },
+        ];
+        report = Idle();
+        report[2 + 1] = 10;
+        report[2 + 0] = 30;
+        Check((Pad.Read(report.AsSpan(2)) & Pad.Mask([PadButton.LeftStickUp, PadButton.LeftStickLeft, PadButton.LeftStickDown, PadButton.RightStickUp]))
+              == Pad.Mask([PadButton.LeftStickUp, PadButton.LeftStickLeft]), "Sticks: pushing the left stick up and left reads as those two directions");
+        pad.Push(report);
+        Check(seen != null && seen[2 + 1] == 128 && seen[2 + 0] == 30, $"Sticks: a bound direction is centred for the game, others pass (x={seen?[2]}, y={seen?[3]})");
+        report = Idle();
+        report[2 + 1] = 100;
+        pad.Push(report);
+        Check(seen != null && seen[2 + 1] == 100, "Sticks: a small push stays with the game");
+        padCfg.Bindings = [Remap(PadButton.Cross, PadButton.LeftStickDown)];
+        report = Idle();
+        report[2 + 7] |= 0x20;
+        pad.Push(report);
+        Check(seen != null && seen[2 + 1] == 255 && (seen[2 + 7] & 0x20) == 0, "Remap: Cross can push the left stick down");
+
         report = Idle();
         report[2 + 32] = 0x01;
         report[2 + 33] = 1700 & 0xFF;
         report[2 + 34] = 1700 >> 8;
         report[2 + 9] = 0x02;
-        uint zones = Pad.Read(report.AsSpan(2));
+        ulong zones = Pad.Read(report.AsSpan(2));
         Check((zones & Pad.Mask([PadButton.TouchRightClick, PadButton.TouchRight, PadButton.Touchpad])) == Pad.Mask([PadButton.TouchRightClick, PadButton.TouchRight, PadButton.Touchpad])
               && (zones & Pad.Mask([PadButton.TouchLeftClick, PadButton.TouchCenterClick, PadButton.TwoFingerClick])) == 0, "Touchpad: a click on the right third reads as a right-zone click");
         padCfg.Bindings = [new ButtonBinding { Buttons = [PadButton.TouchRightClick], Action = BindingAction.Nothing }];
@@ -1758,8 +1781,8 @@ static partial class Diagnostics
         var two = Idle();
         two[2 + 32] = 0x01;
         two[2 + 36] = 0x02;
-        uint during = tap.Update(two.AsSpan(2));
-        uint after = tap.Update(Idle().AsSpan(2));
+        ulong during = tap.Update(two.AsSpan(2));
+        ulong after = tap.Update(Idle().AsSpan(2));
         Check(during == 0 && after == Pad.Mask([PadButton.TwoFingerTap]), "Touchpad: lifting two fingers quickly is a two-finger tap");
         var tapClick = new TwoFingerTap();
         two[2 + 9] = 0x02;
@@ -1836,6 +1859,78 @@ static partial class Diagnostics
             ahCfg.AudioHapticsHitsOnly = false;
             Check(steady < 0.1f && hit > 0.5f && hitTail < 0.1f,
                 $"Hits only ignores steady bass such as music and keeps sudden hits (steady: {steady:F2}, hit: {hit:F2}, held: {hitTail:F2})");
+
+            float Tone(double hz)
+            {
+                ah.Reset();
+                var buf = new float[480 * 2];
+                double ph = 0;
+                float peak = 0;
+                var l = new float[32];
+                var r = new float[32];
+                for (int block = 0; block < 40; block++)
+                {
+                    for (int i = 0; i < 480; i++)
+                    {
+                        buf[i * 2] = buf[i * 2 + 1] = (float)(Math.Sin(ph) * 0.3);
+                        ph += 2 * Math.PI * hz / 48000;
+                    }
+                    ah.Feed(buf);
+                    for (int k = 0; k < 15; k++)
+                    {
+                        Array.Clear(l);
+                        Array.Clear(r);
+                        ah.Render(l, r);
+                        if (block >= 10) peak = Math.Max(peak, l.Max(Math.Abs));
+                    }
+                }
+                return peak;
+            }
+            float shapedHigh = Tone(800);
+            ahCfg.AudioHapticsFullRange = true;
+            float fullHigh = Tone(800), fullAbove = Tone(4000);
+            ahCfg.AudioHapticsFullRange = false;
+            Check(shapedHigh < 0.05f && fullHigh > 0.3f && fullAbove < 0.05f,
+                $"Full range plays sound up to 1300 Hz through the haptics (800 Hz shaped: {shapedHigh:F2}, full range: {fullHigh:F2}, 4 kHz: {fullAbove:F2})");
+
+            var usbIn = new byte[DualSenseUsb.UsbInputLength];
+            usbIn[0] = 0x01;
+            usbIn[1] = 0x11;
+            usbIn[1 + 7] = 0x28;
+            usbIn[1 + 52] = 0x15;
+            var btIn = new byte[DualSenseBt.BtInputLength];
+            Check(DualSenseUsb.ToBtInput(usbIn, btIn) && btIn[0] == 0x31 && btIn[2] == 0x11 && btIn[2 + 7] == 0x28 && btIn[2 + 52] == 0x15,
+                "USB: wired input reaches the rest of the app in the Bluetooth layout");
+            var light = DualSenseUsb.ToUsbOutput(new StateData { AllowLedColor = true, LedRed = 200 }.ToReport32(), 48);
+            var rumbleOut = DualSenseUsb.ToUsbOutput(new StateData { EnableRumbleEmulation = true, RumbleRight = 99 }.ToReport31(), 48);
+            Check(light is { Length: 48 } && light[0] == 0x02 && (light[2] & 0x04) != 0 && light[1 + 44] == 200 && rumbleOut?[3] == 99
+                  && DualSenseUsb.ToUsbOutput(ahAudio.MicStatusReport(), 48) == null,
+                "USB: light bar and rumble become wired output reports, Bluetooth-only reports are dropped");
+            var hapticsOut = new byte[128];
+            hapticsOut[0] = 0x40;
+            hapticsOut[1] = 0xC0;
+            var (hapticsAt, hapticsLength) = DualSenseUsb.HapticsIn(ahAudio.HapticsReport(hapticsOut, doubleFrame: true));
+            var (singleAt, singleLength) = DualSenseUsb.HapticsIn(ahAudio.HapticsReport(hapticsOut[..64], doubleFrame: false));
+            Check(hapticsAt == 10 && hapticsLength == 128 && singleLength == 64 && singleAt == 10, "USB: haptics samples are read back from haptics packets");
+
+            var ring = new WiredAudio.StereoRing(3000);
+            var ones = Enumerable.Repeat(0.5f, 300).ToArray();
+            ring.Write(ones, ones);
+            var upL = new float[1600];
+            var upR = new float[1600];
+            ring.Read(upL, upR, 3000.0 / 48000, 3000, 30, 80);
+            int under = ring.Count;
+            ring.Read(upL, upR, 3000.0 / 48000, 3000, 30, 80);
+            Check(upL[0] == 0.5f && upL[800] == 0.5f && under is > 130 and < 150,
+                $"USB: 3 kHz haptics are stretched to the controller's 48 kHz sound device (left after 1600 samples: {under})");
+
+            var repeats = new StateRepeats();
+            byte[] Rumble(byte level) => new StateData { EnableRumbleEmulation = true, RumbleRight = level }.ToReport31();
+            bool first = repeats.ShouldSend(Rumble(10)), soon = repeats.ShouldSend(Rumble(10));
+            Thread.Sleep(130);
+            bool late = repeats.ShouldSend(Rumble(10)), changed = repeats.ShouldSend(Rumble(20));
+            Check(first && soon && !late && changed && repeats.ShouldSend(ahAudio.MicStatusReport()),
+                "Bluetooth: repeated state reports are skipped after 100 ms, changes and other reports always go out");
             ahCfg.AudioHapticsIntensity = 500;
             ahCfg.Now.Profile = new GameProfile { AudioHapticsIntensity = 400 };
             Check(ahCfg.Now.AudioHapticsIntensity == AudioHaptics.MaxIntensity, "Audio haptics intensity is capped at 200%, also from older profiles");

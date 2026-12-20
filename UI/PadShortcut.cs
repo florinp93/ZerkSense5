@@ -18,7 +18,7 @@ sealed class PadShortcut : IDisposable
 
     const ushort Start = 0x0010, Back = 0x0020;
     const int RescanTicks = 40;
-    static readonly uint Chord = Pad.Mask([PadButton.Create, PadButton.Options]);
+    static readonly ulong Chord = Pad.Mask([PadButton.Create, PadButton.Options]);
 
     readonly Func<byte[]?> _input;
     readonly Func<bool> _armed;

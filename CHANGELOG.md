@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- A DualSense plugged in by USB cable now works like one on Bluetooth: games see the virtual controller, and audio haptics, bindings, gyro aiming, trigger and light effects all work. The speaker, haptics and mic go through the controller's own sound device. Turn it off in Settings with Use a controller on a USB cable.
+- Full range under Tune audio haptics, in the window and in Couch Mode: the grips play the sound itself up to 1300 Hz instead of only following the bass, so you can feel music. Add a music player or browser as a game to use it. It can be set per game.
+- Stick directions can be bound like buttons, for example the left stick to W, A, S and D, or a button can push a stick all the way. A direction counts once the stick is pushed halfway; bound directions are hidden from the game. Left stick → WASD sets up all four in one click.
+- A warning in the status line and the log when DS4Windows, DSX, DualSenseX, InputMapper, reWASD or x360ce is running, since they can take the controller away.
+- The log says so when Windows hasn't attached the virtual controller 15 seconds after it was plugged in.
+
+### Changed
+- The status in DualShock 4 and Xbox 360 mode says the speaker needs DualSense mode.
+- Hide the Bluetooth controller is now called Hide the real controller, as it also hides a controller on a cable.
+
+### Fixed
+- Over Bluetooth, rumble, lights and adaptive triggers could freeze mid-game until the controller was restarted, while buttons and sticks kept working. Repeated state reports are no longer sent over and over, and output that gets stuck is retried with the latest state.
+- Audio haptics no longer carries a short tail of the previous game's sound when it switches to another game.
+- Start with Windows now also works on a laptop running on battery, and Windows no longer stops Zerk Sense 5 after it has run for three days. Existing setups are updated on the next start, and the task follows the app when its folder is moved, for example after an update.
+- The Steam sign-in no longer runs out after a short time. Zerk Sense 5 renews it before it expires and keeps the renewed sign-in, and when Steam can't be reached it shows the games from the last update instead of asking you to sign in again.
+
 ## [0.14.0-beta.1] - 2026-12-14
 
 ### Added
