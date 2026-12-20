@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.15.0-beta.2] - 2026-12-20
 
 ### Fixed
 - Signing in to Steam from Zerk Sense 5 no longer makes Steam report an unexpected device. Zerk Sense 5 signs in as a web browser again, and renews the sign-in the way a browser does on Steam's site, so it still keeps working. Sign-ins made with 0.15.0-beta.1 keep working without signing in again.
@@ -274,6 +274,7 @@ First public pre-release.
 - A DualSense Edge is presented as a regular DualSense.
 - Covers are shown for Steam games only.
 
+[0.15.0-beta.2]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.15.0-beta.2
 [0.15.0-beta.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.15.0-beta.1
 [0.14.0-beta.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.14.0-beta.1
 [0.13.0-beta.1]: https://github.com/florinp93/ZerkSense5/releases/tag/v0.13.0-beta.1
