@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 - Over Bluetooth, rumble, lights and adaptive triggers could freeze mid-game until the controller was restarted, while buttons and sticks kept working. Repeated state reports are no longer sent over and over, and output that gets stuck is retried with the latest state.
+- Games that only play HD haptics and controller speaker sound over a cable, such as Hogwarts Legacy and Silent Hill 2, now get them in DualSense mode instead of plain rumble. The virtual DualSense now reports itself as connected by USB, as a wired one does.
 - Audio haptics no longer carries a short tail of the previous game's sound when it switches to another game.
 - Start with Windows now also works on a laptop running on battery, and Windows no longer stops Zerk Sense 5 after it has run for three days. Existing setups are updated on the next start, and the task follows the app when its folder is moved, for example after an update.
 - The Steam sign-in no longer runs out after a short time. Zerk Sense 5 renews it before it expires and keeps the renewed sign-in, and when Steam can't be reached it shows the games from the last update instead of asking you to sign in again.

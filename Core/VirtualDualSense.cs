@@ -5,6 +5,8 @@ sealed class VirtualDualSense : IUsbDevice
     const int EPIPE = 32;
     const int MicPacketBytes = 48 * 2 * 2;
 
+    const byte PluggedUsbDataAndPower = 0x18;
+
     readonly IController _bt;
     readonly AudioBridge _audio;
     readonly Config _cfg;
@@ -88,6 +90,7 @@ sealed class VirtualDualSense : IUsbDevice
         var report = new byte[64];
         report[0] = 0x01;
         Array.Copy(buf, 2, report, 1, 63);
+        report[1 + 53] |= PluggedUsbDataAndPower;
         _lastInput = report;
         _session?.PushInterruptIn(UsbDescriptors.EpHidIn, report);
     }

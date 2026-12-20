@@ -1380,6 +1380,7 @@ static partial class Diagnostics
 
             var inR = client.Wait(client.Submit(4, 1, new byte[8], [], 64));
             Check(inR.status == 0 && inR.data.Length == 64 && inR.data[0] == 0x01 && inR.data[1] == 0x80, "Interrupt IN input report 0x01");
+            Check((inR.data[1 + 53] & 0x18) == 0x18, "The virtual DualSense reports itself as on USB data and power, as a wired one does");
 
             mock.Paused = true;
             Thread.Sleep(20);
