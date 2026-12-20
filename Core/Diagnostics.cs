@@ -1935,6 +1935,11 @@ static partial class Diagnostics
             Check(Usbip.IsDriverProblem(-1, "timed out") && Usbip.IsDriverProblem(1, "error: VHCI device not found, driver not loaded?")
                   && !Usbip.IsDriverProblem(1, "error: import device: device busy"),
                 "usbip: a hanging attach or a missing VHCI driver is reported as a driver problem");
+            string jwtBody = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("""{"sub":"76561197960287930","aud":["web"],"exp":2000000000}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            string jwt = $"eyJhbGciOiJFZERTQSJ9.{jwtBody}.c2ln";
+            Check(SteamAccount.AccessFromCookies(["sessionid=abc; Path=/", $"steamLoginSecure=76561197960287930%7C%7C{jwt}; Path=/; Secure; HttpOnly"]) == jwt
+                  && SteamAccount.AccessFromCookies(["steamLoginSecure=deleted; Path=/"]) == null,
+                "Steam: a web sign-in is renewed from the steamLoginSecure cookie, as a browser does");
             bool goneCaught = false;
             try { Updater.Install(Path.Combine(Path.GetTempPath(), "ZerkSense5", "selftest-missing", "ZerkSense5.exe")); }
             catch (InvalidOperationException) { goneCaught = true; }

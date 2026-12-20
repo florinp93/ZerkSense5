@@ -85,7 +85,9 @@ sealed class SteamAccount : IDisposable
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     static readonly TimeSpan SyncEvery = TimeSpan.FromHours(6);
 
-    const string MobileApp = "3";
+    const string WebBrowser = "2";
+    const string Community = "https://steamcommunity.com";
+    static readonly HttpClient Web = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
 
     sealed record Tokens(string SteamId, string Account, string Refresh, string Access);
 
@@ -220,7 +222,7 @@ sealed class SteamAccount : IDisposable
             while (DateTime.UtcNow < deadline)
             {
                 var begin = await PostAsync("IAuthenticationService/BeginAuthSessionViaQR/v1/",
-                    [("device_friendly_name", "Zerk Sense 5"), ("platform_type", MobileApp)], ct);
+                    [("device_friendly_name", "Zerk Sense 5"), ("platform_type", WebBrowser)], ct);
                 if (begin.Response is not { } session)
                 {
                     Failed("Couldn't reach Steam. Check the internet connection and try again.");
@@ -303,7 +305,7 @@ sealed class SteamAccount : IDisposable
                 }
                 tokens = _tokens = tokens with { Access = access, Refresh = renewed.Refresh ?? tokens.Refresh };
                 Save(tokens);
-                if (renewed.Refresh != null) Log.Info("Steam sign-in renewed");
+                Log.Info("Steam sign-in renewed");
                 (games, _) = await OwnedGamesAsync(tokens);
             }
             if (games == null)
@@ -357,7 +359,66 @@ sealed class SteamAccount : IDisposable
         public bool Denied => Access == null && EResult > 1;
     }
 
-    static async Task<Renewal> RenewAsync(string refresh, string steamId, CancellationToken ct)
+    static Task<Renewal> RenewAsync(string refresh, string steamId, CancellationToken ct) =>
+        IsMobile(refresh) ? RenewMobileAsync(refresh, steamId, ct) : RenewWebAsync(refresh, steamId, ct);
+
+    static bool IsMobile(string jwt) =>
+        Claims(jwt) is { } claims && claims.TryGetProperty("aud", out var aud) && aud.ValueKind == JsonValueKind.Array
+        && aud.EnumerateArray().Any(a => a.GetString() == "mobile");
+
+    static async Task<Renewal> RenewWebAsync(string refresh, string steamId, CancellationToken ct)
+    {
+        try
+        {
+            using var finalize = new HttpRequestMessage(HttpMethod.Post, "https://login.steampowered.com/jwt/finalizelogin")
+            {
+                Content = new MultipartFormDataContent
+                {
+                    { new StringContent(refresh), "nonce" },
+                    { new StringContent(Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant()), "sessionid" },
+                    { new StringContent(Community + "/login/home/?goto="), "redir" },
+                },
+            };
+            finalize.Headers.Add("Origin", Community);
+            finalize.Headers.Referrer = new Uri(Community + "/");
+            using var response = await Web.SendAsync(finalize, ct);
+            if (!response.IsSuccessStatusCode) return new Renewal(null, null, -1);
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            if (doc.RootElement.TryGetProperty("error", out var error) && error.TryGetInt32(out int eresult) && eresult != 1)
+                return new Renewal(null, null, eresult);
+            if (!doc.RootElement.TryGetProperty("transfer_info", out var transfers) || transfers.ValueKind != JsonValueKind.Array)
+                return new Renewal(null, null, -1);
+            foreach (var transfer in transfers.EnumerateArray())
+            {
+                if (Text(transfer, "url") is not { Length: > 0 } url || !transfer.TryGetProperty("params", out var fields)) continue;
+                using var form = new MultipartFormDataContent { { new StringContent(steamId), "steamID" } };
+                foreach (var field in fields.EnumerateObject()) form.Add(new StringContent(Text(fields, field.Name)), field.Name);
+                using var hop = await Web.PostAsync(url, form, ct);
+                if (hop.Headers.TryGetValues("Set-Cookie", out var cookies) && AccessFromCookies(cookies) is { } access)
+                    return new Renewal(access, null, 1);
+            }
+            return new Renewal(null, null, -1);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException || e is TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            Log.Warn($"Steam did not answer: {e.Message}");
+            return new Renewal(null, null, -1);
+        }
+    }
+
+    public static string? AccessFromCookies(IEnumerable<string> cookies)
+    {
+        foreach (var cookie in cookies)
+        {
+            if (!cookie.StartsWith("steamLoginSecure=", StringComparison.Ordinal)) continue;
+            string value = Uri.UnescapeDataString(cookie["steamLoginSecure=".Length..].Split(';')[0]);
+            int split = value.IndexOf("||", StringComparison.Ordinal);
+            if (split > 0 && value[(split + 2)..] is { Length: > 0 } token && Claims(token) != null) return token;
+        }
+        return null;
+    }
+
+    static async Task<Renewal> RenewMobileAsync(string refresh, string steamId, CancellationToken ct)
     {
         var result = await PostAsync("IAuthenticationService/GenerateAccessTokenForApp/v1/",
             [("refresh_token", refresh), ("steamid", steamId), ("renewal_type", "1")], ct);
